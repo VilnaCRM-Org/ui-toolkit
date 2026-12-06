@@ -1,0 +1,194 @@
+---
+status: 'complete'
+epic: 'E20'
+issue: 'VilnaCRM-Org/ui-toolkit#211'
+---
+
+# Run Summary - E20 planning bundle (ui-toolkit)
+
+Execution ledger of the planning run of 2026-12-06. Planning only: no production code, no
+workflow, no Makefile and no root file was changed; the bundle is `specs/211-signed-releases/`.
+
+## Stages run
+
+- Plugin: `react-frontend-sdlc` (`/fe-sdlc-plan` chain), followed by hand because the plugin
+  commands are not installed in the worker session. The six-artifact chain was written in
+  order: research.md, brief.md, prd.md, architecture.md, epics-stories.md, readiness.md. The
+  plugin's `MAX_ITERATIONS=5` loop ran 1 iteration (author check, see readiness.md).
+- Repository rules first: `agents.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CONSUMING.md` read.
+  The repository has no `.claude/skills/` directory (only `.claude/hooks` and
+  `.claude/settings.json`), so the repository-skill triage list is empty and the plugin's
+  skills carry the verdicts below.
+- Inputs read: org bundle in VilnaCRM-Org/bootstrap-infrastructure#311 (strategy section 5,
+  prd FR-62, epics E20 and S6.2, S8.1, ADR-25), release workflows and scripts of this
+  repository, and the consumer facts in the `website` and `crm` checkouts (package.json pin,
+  Makefile `lint-ui-toolkit`, `config/ui-toolkit-checksums.json`, dependabot).
+- Independent review of the readiness: run on 2026-12-06 by an independent readiness agent
+  after the author check. Verdict READY WITH CONDITIONS; 3 MAJOR and 12 MINOR findings, 11
+  fixed in the bundle and 4 accepted (readiness.md, "Independent review").
+
+## Assumptions recorded
+
+- Bundle folder is flat `specs/211-signed-releases/`, not `planning-artifacts/`, following the
+  plugin's `specs/<slug>/` rule; existing per-feature bundles use the same split.
+- Q-E20-1 to Q-E20-4 (research.md section 7) were answered with the recommended option.
+- Scripts stay in bash with `jq`.
+
+## Commands run and results
+
+- `git checkout -b claude/vilnacrm-sdlc-orchestrator-xcu1qj` from `main`: created (no prior
+  branch).
+- `bun x prettier --check specs/211-signed-releases`: pass ("All matched files use Prettier
+  code style").
+- `bun x markdownlint-cli --ignore-path /dev/null specs/211-signed-releases/*.md` with the
+  repository `.markdownlint.yaml` (the `specs/` directory is normally ignored by
+  `.markdownlintignore`, so the ignore file was bypassed to lint the bundle anyway): pass
+  after fixing MD040 and MD024 findings.
+- `bun scripts/ci/check-referenced-paths.ts`: pass ("Referenced-path check passed across 32
+  file(s)"). No `Dockerfile` change needed: only `specs/` files were added.
+- Not run: `make lint`, `make ci` and the Docker suites (planning only, no code changed;
+  the Docker-backed targets need the `bun` service).
+- `bun x markdownlint-cli` briefly rewrote `bun.lock` while resolving; it was restored with
+  `git checkout bun.lock` and is not part of the commit.
+
+## Counts
+
+- Repository FRs: 23 (UT-FR-1 to UT-FR-23). Repository NFRs: 11 (UT-NFR-1 to UT-NFR-11).
+- Stories: 4 (S20.1 to S20.4). Tasks: 22 (T20.1.1 to T20.4.4) plus consumer hand-offs.
+- Effort: 8 engineer-days, equal to the org plan.
+
+## Skill triage (plugin react-frontend-sdlc, 86 skills)
+
+- `access-control-safety-testing`: NOT APPLICABLE. No access-control surface.
+- `accessibility-audit`: NOT APPLICABLE. No UI change.
+- `adding-ci-gates`: EXECUTE. lint-not-deployable and lint-renovate-preset are new gates; wired into
+  lint with a fixture test each.
+- `api-extractor-forgotten-export-resolution`: NOT APPLICABLE. No public API or export change.
+- `architectural-reconciliation`: NOT APPLICABLE. No code to reconcile; architecture decisions are
+  in architecture.md.
+- `architecture`: NOT APPLICABLE. No src/ layering change.
+- `aria-label-split-text-rendering`: NOT APPLICABLE. No component code changes.
+- `auth-testing-with-seeded-tokens`: NOT APPLICABLE. No authentication surface.
+- `barrel-export-validation-testing`: NOT APPLICABLE. No barrel or export change.
+- `batch-implementation-triage`: NOT APPLICABLE. Issue is already triaged and scoped.
+- `bats-fixture-full-validation`: EXECUTE. Fixtures for unsigned, tampered, wrong identity and wrong
+  key are validated end to end, not by existence.
+- `bats-test-workflow`: EXECUTE. Defines the Bats suites for the new scripts (positive, negative,
+  edge).
+- `bmad-autonomous-planning`: EXECUTE. Followed for the six-artifact chain; this bundle is its
+  output.
+- `bmad-fr-nfr-review-gate`: NOT APPLICABLE. Post-implementation gate; it runs on the implementation
+  PR, not on this planning-only PR.
+- `ci-infrastructure-failure-diagnosis`: NOT APPLICABLE. No infrastructure CI failure being
+  diagnosed.
+- `ci-infrastructure-refactoring`: NOT APPLICABLE. No infrastructure CI failure being diagnosed.
+- `ci-single-check-validation`: NOT APPLICABLE. No red check to isolate.
+- `ci-workflow`: EXECUTE. Planned local gates: prettier and markdownlint on the bundle,
+  referenced-path check; full make ci belongs to implementation.
+- `code-organization`: NOT APPLICABLE. No src/ placement; new files follow scripts/ci and tests/bats
+  layout.
+- `code-review`: NOT APPLICABLE. No PR review comments exist yet.
+- `codeql-cache-corruption`: NOT APPLICABLE. No CodeQL cache issue in scope.
+- `complexity-management`: NOT APPLICABLE. No TypeScript functions added.
+- `compliance-drift-guard`: NOT APPLICABLE. No compliance ledger changes; provenance ledger of
+  components is untouched.
+- `configuration-management`: NOT APPLICABLE. No application configuration.
+- `deferred-di-reflect-metadata-optimization`: NOT APPLICABLE. No DI code.
+- `depcruise-rule-alternative-disjointness`: NOT APPLICABLE. No import-graph change.
+- `dependency-cve-gate`: EXECUTE. The new pinned images (renovate validator) and actions must pass
+  lint-vulns and the pinning policy; planned in T20.3.3.
+- `dependency-upgrade-troubleshooting`: NOT APPLICABLE. No dependency upgrade in this planning pass.
+- `docker-dev-rebuild-after-migration`: NOT APPLICABLE. No migration of the Docker dev stack.
+- `documentation-creation`: NOT APPLICABLE. Not a new-project documentation suite; existing docs are
+  edited (documentation-sync).
+- `documentation-sync`: EXECUTE. Planned doc edits listed (CONSUMING.md, CONTRIBUTING.md, consumer
+  docs contract test); no code changed.
+- `editorconfig-cyrillic-triage`: NOT APPLICABLE. No Cyrillic or editorconfig change.
+- `eslint-config-parity-check`: NOT APPLICABLE. No ESLint config change.
+- `figma-design-check`: NOT APPLICABLE. No UI change; no design reference.
+- `figma-design-review-before-code`: NOT APPLICABLE. No UI change; no design reference.
+- `frontend-component-development`: NOT APPLICABLE. No frontend component or page work.
+- `frontend-performance-accessibility`: NOT APPLICABLE. No UI change.
+- `frontend-quality-workflow`: EXECUTE. markdownlint and prettier run on the bundle (results below).
+- `frontend-testing-workflow`: NOT APPLICABLE. No frontend component or page work.
+- `github-actions-workflow-authoring`: EXECUTE. Drives the autorelease, release-provenance and
+  dry-run edits: SHA pins, job-scoped permissions, step order.
+- `github-pr-merge-readiness-audit`: NOT APPLICABLE. Orchestrator pushes and merges serially; not
+  this worker.
+- `github-pr-workflow-approval-gate`: NOT APPLICABLE. Orchestrator pushes and merges serially; not
+  this worker.
+- `graphql-api-hardening`: NOT APPLICABLE. No GraphQL surface in this repository.
+- `host-stack-infrastructure`: NOT APPLICABLE. No change to how browser suites run.
+- `husky-pre-commit-bypass`: NOT APPLICABLE. Hooks are never bypassed; no bypass is planned.
+- `integration-singleton-isolation`: NOT APPLICABLE. No integration-test singleton or test code in
+  src.
+- `jest-dom-aria-assertion-pattern`: NOT APPLICABLE. No Jest-tested code is added.
+- `jsdom-mui-mutation-traps`: NOT APPLICABLE. No TypeScript logic added; shell scripts are covered
+  by Bats, not Stryker.
+- `lint-rule-pattern-verification`: NOT APPLICABLE. No lint rule added.
+- `load-testing`: NOT APPLICABLE. A library has no runtime to load-test (strategy section 5).
+- `make-target-maintenance`: EXECUTE. New targets sign-release, verify-release, lint-not-deployable,
+  lint-renovate-preset need coverage-tsv rows and doc coverage.
+- `mui-autocomplete-freesolo-ghost-text`: NOT APPLICABLE. No component code changes.
+- `mutation-gate-barrel-leaf-extraction`: NOT APPLICABLE. No TypeScript logic added; shell scripts
+  are covered by Bats, not Stryker.
+- `mutation-shard-capacity-growth`: NOT APPLICABLE. No TypeScript logic added; shell scripts are
+  covered by Bats, not Stryker.
+- `mutation-test-barrel-import-trap`: NOT APPLICABLE. No TypeScript logic added; shell scripts are
+  covered by Bats, not Stryker.
+- `mutation-testing-stryker-gotchas`: NOT APPLICABLE. No TypeScript logic added; shell scripts are
+  covered by Bats, not Stryker.
+- `observability-instrumentation`: NOT APPLICABLE. A library has no runtime telemetry; no /metrics
+  (architecture section 7).
+- `parser-library-preference`: EXECUTE. Verifier parses JSON with jq, never grep or sed; renovate
+  preset is JSON validated by its tool.
+- `performance-budget-calibration`: NOT APPLICABLE. No runtime or bundle change; the tarball content
+  is untouched.
+- `playwright-mobile-device-lane`: NOT APPLICABLE. No browser surface changes.
+- `playwright-visual-baseline-grep-title`: NOT APPLICABLE. No browser surface changes.
+- `pr-batch-merge-validation`: NOT APPLICABLE. Single epic, no batch merge.
+- `qlty-eslint-runtime-mismatch`: NOT APPLICABLE. Not part of this change; the planned scripts are
+  covered by existing qlty plugins unchanged.
+- `qlty-local-check-ts-sandbox-false-positive`: NOT APPLICABLE. Not part of this change; the planned
+  scripts are covered by existing qlty plugins unchanged.
+- `qlty-transient-build-error`: NOT APPLICABLE. Not part of this change; the planned scripts are
+  covered by existing qlty plugins unchanged.
+- `quality-standards`: EXECUTE. Gate list consulted: lint-md, format-check, lint-ci-paths, Bats,
+  coverage; planned changes keep thresholds.
+- `rca-component-structuring`: NOT APPLICABLE. No rust-code-analysis scope change.
+- `react-ref-callback-cleanup`: NOT APPLICABLE. No React code changes.
+- `retriggering-ai-reviews`: NOT APPLICABLE. No AI review run yet in this planning pass.
+- `review-thread-resolution-workflow`: NOT APPLICABLE. No review threads exist on this planning PR
+  yet.
+- `rsbuild-dev-server-containerized-ci`: NOT APPLICABLE. No dev server change.
+- `shared-module-extraction`: NOT APPLICABLE. No shared TypeScript module extraction.
+- `shell-command-verification-robustness`: EXECUTE. The verifier and signer scripts must fail
+  closed; no pipe that masks a cosign failure.
+- `storybook-controlled-components`: NOT APPLICABLE. No component or story changes in this epic.
+- `storybook-dev-host-launch`: NOT APPLICABLE. No component or story changes in this epic.
+- `storybook-dev-server-visual-test-staleness`: NOT APPLICABLE. No component or story changes in
+  this epic.
+- `storybook-figma-audit`: NOT APPLICABLE. No component or story changes in this epic.
+- `storybook-file-pattern-sync`: NOT APPLICABLE. No component or story changes in this epic.
+- `storybook-story-authoring`: NOT APPLICABLE. No component or story changes in this epic.
+- `storybook-visual-state-nested-props`: NOT APPLICABLE. No component or story changes in this epic.
+- `stryker-mutation-timeout-regression-alarm`: NOT APPLICABLE. No TypeScript logic added; shell
+  scripts are covered by Bats, not Stryker.
+- `test-discovery-contract`: NOT APPLICABLE. No new Jest test file layout; Bats files sit in
+  tests/bats as required.
+- `test-naming-and-fixture-clarity`: EXECUTE. Fixture names state what they hold (unsigned,
+  tampered, wrong-key).
+- `testing-workflow`: NOT APPLICABLE. Implementation-stage test execution; planning only here, Bats
+  plan is in T20.1.8.
+- `two-colour-focus-ring`: NOT APPLICABLE. No UI change.
+- `uri-path-validation-normalization`: NOT APPLICABLE. No request-URI or file-allow-list code; the
+  not-deployable check matches fixed names.
+
+## Artifact sha256 (run-summary.md excluded, it cannot hash itself)
+
+- `research.md`: `dbeb4fccee484d23abedf6d6b6fc0d012c583406a4d10b37f6b90700b90fac8a`
+- `brief.md`: `3529fddaf2928bb31bef3ca682339ce732080f67b9921eab0b9b5442b470a6e5`
+- `prd.md`: `7ce5ba6ad79e4c2ce07ae1702a387982023c7128b30139205fc469a930445617`
+- `architecture.md`: `0163bc8d4f1d84bd1c73d07fa98cbac6ac48dbfdf658e91583bc3989006ec4ea`
+- `epics-stories.md`: `8677ab0f6b945232a91e47cde9bbf94bb9770b3573a30de29543157b9cbea6e1`
+- `readiness.md`: `42a0217ed5951b1fd4ae3860a633315fe0ffa79a0d7124e22fa704f2eca7dd42`
