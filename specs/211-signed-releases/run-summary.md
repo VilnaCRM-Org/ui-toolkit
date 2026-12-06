@@ -7,7 +7,10 @@ issue: 'VilnaCRM-Org/ui-toolkit#211'
 # Run Summary - E20 planning bundle (ui-toolkit)
 
 Execution ledger of the planning run of 2026-12-06. Planning only: no production code, no
-workflow, no Makefile and no root file was changed; the bundle is `specs/211-signed-releases/`.
+workflow and no Makefile was changed; the bundle is `specs/211-signed-releases/`. One exception
+at the root: commits e05f479 and 9d9142f re-pin OS packages in `Dockerfile`, `Dockerfile.rca` and
+`Dockerfile.playwright` (versions the mirrors no longer served, and patched base-image packages
+the OS scan flagged), so the CI images build and scan clean. Base image digests are unchanged.
 
 ## Stages run
 
@@ -51,7 +54,8 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
   `.markdownlintignore`, so the ignore file was bypassed to lint the bundle anyway): pass
   after fixing MD040 and MD024 findings.
 - `bun scripts/ci/check-referenced-paths.ts`: pass ("Referenced-path check passed across 32
-  file(s)"). No `Dockerfile` change needed: only `specs/` files were added.
+  file(s)"). The bundle adds only `specs/` files; the separate Dockerfile re-pins add no new
+  root file, so the `Dockerfile` `COPY` list needs no change.
 - Not run: `make lint`, `make ci` and the Docker suites (planning only, no code changed;
   the Docker-backed targets need the `bun` service).
 - `bun x markdownlint-cli` briefly rewrote `bun.lock` while resolving; it was restored with
