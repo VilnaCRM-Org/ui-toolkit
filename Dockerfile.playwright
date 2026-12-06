@@ -10,11 +10,11 @@ ENV BUN_INSTALL_CACHE_DIR=/home/pwuser/.bun-cache
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-      curl=7.81.0-1ubuntu1.29 \
+      curl=7.81.0-1ubuntu1.30 \
       g++=4:11.2.0-1ubuntu1 \
-      libssl3=3.0.2-0ubuntu1.30 \
+      libssl3=3.0.2-0ubuntu1.31 \
       make=4.3-4.1build1 \
-      openssl=3.0.2-0ubuntu1.30 \
+      openssl=3.0.2-0ubuntu1.31 \
       procps=2:3.3.17-6ubuntu2.1 \
       python3=3.10.6-1~22.04.1 \
       unzip=6.0-26ubuntu3.2 \
