@@ -27,7 +27,8 @@ threshold lowered; no protected config edited; every new `uses:` pinned by SHA w
 ## Dependency graph
 
 ```bash
-S6.2 (org key, human) --> T20.1.9 (secrets, config/cosign.pub) --> S20.1 merge
+S6.2 (org key, human) --> T20.1.9 part A (secrets, config/cosign.pub) --> S20.1 merge
+S20.1 merge --> T20.1.9 part B (first signed release verified, post-merge)
 S20.1 --> S20.2 (consumers: verify gate + manual pin to first signed release)
 S20.1 --> S20.3 (needs a signed release; consumer PRs after S20.2 lands)
 S8.1 (ApplicationSet) -----> S20.4 (independent for the repo check; fixture half after S8.1)
@@ -37,9 +38,10 @@ S8.1 (ApplicationSet) -----> S20.4 (independent for the repo check; fixture half
 
 - Repository: ui-toolkit. Phase P4. Size 3 days. Human-only: no, except T20.1.9.
 - Marked: dependent on S6.2 for the real key (develop independently with a throwaway key).
-- Merge gate: the PR that edits `autorelease.yml` merges only after T20.1.9 has installed the
-  two secrets and committed the public key; merged earlier, every release on `main` fails closed
-  (UT-FR-3).
+- Merge gate: the PR that edits `autorelease.yml` merges only after T20.1.9 part A has installed
+  the two secrets and committed the public key; merged earlier, every release on `main` fails
+  closed (UT-FR-3). T20.1.9 part B cannot gate the merge: it needs the first signed release,
+  which exists only after it.
 - Traces: FR-62 (UT-FR-1 to UT-FR-11, UT-FR-22, UT-FR-23; UT-NFR-1 to UT-NFR-5,
   UT-NFR-7 to UT-NFR-10).
 
@@ -60,7 +62,9 @@ provenance, so that consumers can verify what they install.
 
 - T20.1.1 Spike, 0.5 day: choose and pin the cosign version and installer action SHA (at least
   14 days old); record the bundle format (`--bundle`, `--new-bundle-format` as needed), the
-  `verify-blob` flags for both paths and for the attestation bundle. Output: a note appended to
+  `verify-blob` flags for both paths and for the attestation bundle (online
+  `gh attestation verify`, and the `--custom-trusted-root` input for offline use).
+  Output: a note appended to
   `architecture.md` section 3.2 and the pinned values in `scripts/ci/release-signing-policy.sh`.
 - T20.1.2 Add `scripts/ci/release-signing-policy.sh` (identity, issuer, bundle-name functions)
   and `scripts/ci/sign-release-tarball.sh <dist>`: exactly one tarball in `dist/` (reuse the
@@ -70,28 +74,41 @@ provenance, so that consumers can verify what they install.
 - T20.1.3 Add `scripts/ci/verify-release-signatures.sh <dist> [pubkey]`: for the tarball,
   verify keyless (exact identity and issuer, no regexp), key (public key argument, default
   `cosign.pub` in the directory only for the local self-check), and the provenance bundle;
+  `VERIFY_DRY_RUN=1` verifies the key bundle only and prints the skipped checks (it is rejected
+  when `GITHUB_WORKFLOW` is the release workflow);
   distinct non-zero messages for: tarball missing, bundle missing, signature invalid,
   identity mismatch, key mismatch. Parse any JSON with `jq`, not `grep`.
 - T20.1.4 Makefile targets `sign-release` and `verify-release` (run in the `bun` container only
   where the existing `package` flow needs it; cosign itself runs on the runner). Add rows to
   `tests/bats/make-target-coverage.tsv` and keep `doc_make_target_coverage.bats` green by
   documenting them in `CONTRIBUTING.md`.
-- T20.1.5 Edit `.github/workflows/autorelease.yml`: add the cosign installer step (SHA pinned),
-  job permissions `id-token: write` and `attestations: write`, then steps in this order:
-  checksum, `make sign-release`, `actions/attest-build-provenance` on `dist/*.tgz` (bundle path
-  captured), copy the provenance bundle to its asset name, `make verify-release`, push commit,
-  push tag, `gh release create` with all six assets in one call. Keep the existing App-token
-  and GH006 handling untouched.
+- T20.1.5 Edit `.github/workflows/autorelease.yml` into three jobs (ADR-E20-1, R-E20-9).
+  `build` keeps the existing steps up to `make lint-licenses` plus the checksum, with
+  `contents: write` and no `id-token`, and uploads `dist/` and a git bundle of the release commit
+  and tag. `sign` (`needs: build`; `contents: read`, `id-token: write`, `attestations: write`)
+  installs cosign (SHA pinned), downloads `dist/`, runs `make sign-release`, runs
+  `actions/attest-build-provenance` on `dist/*.tgz` (bundle path captured), copies the
+  provenance bundle to its asset name, runs `make verify-release` and uploads the four signature
+  assets; the cosign secrets are visible to this job only. `publish` (`needs: sign`;
+  `contents: write`, no `id-token`) downloads everything, fetches the release commit and tag
+  from the git bundle, runs `make verify-release` again, pushes the commit, then the tag, then
+  `gh release create` with all six assets in one call. Keep the existing App-token, version
+  preflight and GH006 handling untouched.
 - T20.1.6 Edit `.github/workflows/release-provenance.yml`: keep the re-pack and digest steps,
   add a step that downloads the published assets with `gh release download` and runs
   `make verify-release`; skip it with a notice for tags earlier than the first signed version
-  (constant in `release-signing-policy.sh`). Remove its `attest-build-provenance` step (moved
-  to the release job by ADR-E20-3) and drop its `id-token` and `attestations` permissions to
+  (constant in `release-signing-policy.sh`). Add the source-state check of ADR-E20-3: the
+  tag's parent commit equals the source digest in the attestation and the re-pack digest equals
+  the attested subject. Remove its `attest-build-provenance` step (moved
+  to the `sign` job by ADR-E20-3) and drop its `id-token` and `attestations` permissions to
   `contents: read`. Edit `release-asset-check.yml` to assert the six assets for signed versions.
 - T20.1.7 Edit `.github/workflows/release-dry-run.yml`: generate a throwaway cosign key pair in
   the job, run `make sign-release` with it in key-only dry mode (a `SIGN_DRY_RUN=1` switch skips
-  keyless, which needs OIDC and Rekor), run `make verify-release`, then prove the negative cases
-  on copies (unsigned, tampered, wrong key). The dry run never uses org secrets.
+  keyless, which needs OIDC and Rekor, and the provenance attestation), run `make verify-release`
+  with the matching `VERIFY_DRY_RUN=1` (key bundle only against the throwaway public key; the
+  verifier lists the keyless and provenance checks as skipped), then prove the negative cases
+  on copies (unsigned, tampered, wrong key). The full verifier is exercised against stubbed
+  bundles in `release_signing.bats`. The dry run never uses org secrets.
 - T20.1.8 Tests: `tests/bats/release_signing.bats` with a stubbed `cosign` (positive, key
   missing, password missing, two tarballs, zero tarballs, tampered tarball, wrong identity, wrong
   key, missing bundle, secret never in output); extend `release_provenance.bats` and
@@ -100,23 +117,30 @@ provenance, so that consumers can verify what they install.
   `release_provenance.bats` tests that assert the release workflow has no
   `attest-build-provenance` step and that `release-provenance.yml` holds `id-token` and
   `attestations` permissions. Extend `release_dry_run.bats` so the dry run keeps the release's
-  step order with sign and verify, and assert that `autorelease.yml` never sets
-  `SIGN_DRY_RUN` (the key-only switch must not reach a real release). Fixtures under
+  step order with sign and verify, and assert that `autorelease.yml` never sets `SIGN_DRY_RUN`
+  or `VERIFY_DRY_RUN` (the key-only switches must not reach a real release). Extend
+  `autorelease_push_ordering.bats` for the job split: the push and `gh release create` steps
+  are only in `publish`, `publish` has `needs: sign`, `id-token` and the cosign secrets appear
+  only in `sign`, and the changelog action step is in a job without `id-token`. Fixtures under
   `tests/bats/fixtures/release-signing/`.
-- T20.1.9 Human-only (NFR-17): the org owner obtains the S6.2 key pair, stores
-  `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` as organisation secrets visible to this
-  repository, commits the public key as `config/cosign.pub` (the file the release uploads as
-  `cosign.pub`; `config/` is already copied by the `Dockerfile`) through a reviewed change, and
-  records rotation steps in
-  `CONTRIBUTING.md`. An agent never creates or reads the private key. The task ends with the
-  first signed release (a normal conventional-commit merge to `main`).
+- T20.1.9 Human-only (NFR-17), two parts. An agent never creates or reads the private key.
+  - Part A, pre-merge, gates the merge of the `autorelease.yml` PR: the org owner obtains the
+    S6.2 key pair, stores `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` as organisation secrets
+    visible to this repository, commits the public key as `config/cosign.pub` (the file the
+    release uploads as `cosign.pub`; `config/` is already copied by the `Dockerfile`) through a
+    reviewed change, and records rotation steps in `CONTRIBUTING.md`.
+  - Part B, post-merge, does not gate the merge: the first conventional-commit merge to `main`
+    produces the first signed release, and the owner checks it (`make verify-release` on the
+    published assets, `release provenance` green). A failure is fixed by cutting the next
+    version, never by editing the immutable release.
 - T20.1.10 Docs: `CONSUMING.md` "Wiring the dependency" and verification sections, and
   `CONTRIBUTING.md` release and supply-chain sections; update `consumer_docs_contract.bats`.
 
 ### Definition of done
 
-`make ci` green (lint, build, unit, integration, Bats); `make verify-release` green on a real
-signed release; `release provenance` green on that release; the daily asset check green.
+`make ci` green (lint, build, unit, integration, Bats); after merge, `make verify-release` green
+on the first real signed release; `release provenance` green on that release; the daily asset
+check green (T20.1.9 part B).
 
 ## Story S20.2 Consumer verification step
 
@@ -136,7 +160,8 @@ chain is checked end to end.
 ### Tasks in this repository S20.2
 
 - T20.2.1 Publish the contract in `CONSUMING.md`: the exact commands (download the six assets,
-  `cosign verify-blob` for both paths, attestation check, digest compare), the identity and
+  `cosign verify-blob` for both paths, attestation check, digest compare; the key path is the
+  only fully offline one, provenance needs a trusted root, see ADR-E20-3), the identity and
   issuer strings, the "commit the public key" rule (ADR-E20-6) and the expected error text.
   Correct the stale `CONSUMING.md` sentence that calls `crm` "React 18.3 and MUI 7" (crm is on
   React 19 and MUI 9).
@@ -174,7 +199,8 @@ current.
   PR opens.
 - Given a consumer already on the newest release, when the rule runs, then no PR opens.
 - Given an edited preset with `automerge` true, when `make lint-renovate-preset` runs, then it
-  fails.
+  fails (the target runs `renovate-config-validator` and then the jq assertions of
+  `renovate_preset.bats`: no `automerge: true`, no prerelease rule removed, no secret).
 - Verification: Renovate dry run.
 
 ### Tasks S20.3
@@ -193,8 +219,9 @@ current.
   digest-pinned image (new `RENOVATE_IMAGE` variable beside `GITLEAKS_IMAGE`); add it to `lint`,
   or, if the image makes `make lint` slow or needs network, follow the host-only `lint-secrets`
   pattern with its own workflow job and record the choice;
-  `tests/bats/renovate_preset.bats` asserts `automerge` is false, prereleases are excluded
-  and the preset names no secret.
+  the target also runs a small `jq` assertion script (`automerge` is not true anywhere,
+  prereleases are excluded, no secret name) so the gate itself fails on `automerge: true`, not
+  only the Bats test; `tests/bats/renovate_preset.bats` covers the same assertions with fixtures.
 - T20.3.4 Consumer adoption hand-off: `renovate.json` in website and crm with
   `extends: ["github>VilnaCRM-Org/ui-toolkit//.github/renovate/ui-toolkit-consumer"]`, and the
   digest refresh step per T20.3.1. Required checks (including the signature verify) stay on the

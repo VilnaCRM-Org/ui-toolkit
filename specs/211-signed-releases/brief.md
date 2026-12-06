@@ -64,8 +64,10 @@ runs in a cluster); production code changes in this planning PR.
 - Within one release cycle both consumers receive a bump PR; a failing consumer build blocks it.
 - `make lint-not-deployable` fails when a chart path or a platform workflow call appears.
 
-> Assumption: "six assets" counts the release-notes-independent files; the exact set is fixed
-> in architecture.md section 3.1 and may drop `cosign.pub` if the org publishes the key elsewhere.
+> Assumption: the six assets are `vilnacrm-ui-toolkit-<v>.tgz`, its `.sha256`, the keyless
+> bundle (`.keyless.sigstore.json`), the key bundle (`.key.sigstore.json`), the provenance bundle
+> (`.provenance.sigstore.json`) and `cosign.pub` (architecture.md section 3.1). `cosign.pub` may
+> be dropped if the org publishes the key elsewhere.
 
 ## Risks (summary; detail in architecture.md)
 
@@ -73,4 +75,5 @@ runs in a cluster); production code changes in this planning PR.
 - Immutable releases: a signing mistake cannot be repaired by editing assets; the next version
   must be cut.
 - A bump PR can never be fully automatic while consumers keep a committed digests file.
-- `website` is four minor versions behind (v0.5.0); its first signed bump may carry API changes.
+- `website` is three minor versions behind (v0.5.0 against v0.8.0); its first
+  signed bump may carry API changes.

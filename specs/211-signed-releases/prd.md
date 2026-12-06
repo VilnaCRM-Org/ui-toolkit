@@ -73,7 +73,8 @@ deployed by the platform. No component, prop or export changes.
 - UT-FR-16 (FR-62): The preset shall open exactly one bump PR per release per consumer, label
   it, forbid automerge and ignore prereleases and the unsigned versions.
 - UT-FR-17 (FR-62): The bump PR shall run the consumer's full CI including the signature
-  verification of UT-FR-12; a failing consumer build shall leave the PR unmerged (required
+  verification of UT-FR-7 (vendored per UT-FR-13); a failing
+  consumer build shall leave the PR unmerged (required
   checks, no automerge).
 - UT-FR-18 (FR-62): The preset shall be validated offline in this repository on every change
   (`renovate-config-validator`), and a dry run against each consumer shall be recorded in the

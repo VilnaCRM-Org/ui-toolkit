@@ -25,13 +25,15 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
   Makefile `lint-ui-toolkit`, `config/ui-toolkit-checksums.json`, dependabot).
 - Independent review of the readiness: run on 2026-12-06 by an independent readiness agent
   after the author check. Verdict READY WITH CONDITIONS; 3 MAJOR and 12 MINOR findings, 11
-  fixed in the bundle and 4 accepted (readiness.md, "Independent review").
+  fixed in the bundle and 4 accepted (readiness.md, "Independent review"). A second round
+  addressed the 14 cubic-dev-ai comments of review 6207617307 (readiness.md, "Review round 2").
 
 ## Assumptions recorded
 
 - Bundle folder is flat `specs/211-signed-releases/`, not `planning-artifacts/`, following the
   plugin's `specs/<slug>/` rule; existing per-feature bundles use the same split.
-- Q-E20-1 to Q-E20-4 (research.md section 7) were answered with the recommended option.
+- Q-E20-2 to Q-E20-4 (research.md section 7) were answered with the recommended option; Q-E20-1
+  (Renovate flavour) stays open until spike T20.3.1 (readiness F5).
 - Scripts stay in bash with `jq`.
 
 ## Commands run and results
@@ -81,7 +83,7 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
   PR, not on this planning-only PR.
 - `ci-infrastructure-failure-diagnosis`: NOT APPLICABLE. No infrastructure CI failure being
   diagnosed.
-- `ci-infrastructure-refactoring`: NOT APPLICABLE. No infrastructure CI failure being diagnosed.
+- `ci-infrastructure-refactoring`: NOT APPLICABLE. Planning-only pass; no CI refactor is in scope.
 - `ci-single-check-validation`: NOT APPLICABLE. No red check to isolate.
 - `ci-workflow`: EXECUTE. Planned local gates: prettier and markdownlint on the bundle,
   referenced-path check; full make ci belongs to implementation.
@@ -187,8 +189,8 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
 ## Artifact sha256 (run-summary.md excluded, it cannot hash itself)
 
 - `research.md`: `dbeb4fccee484d23abedf6d6b6fc0d012c583406a4d10b37f6b90700b90fac8a`
-- `brief.md`: `3529fddaf2928bb31bef3ca682339ce732080f67b9921eab0b9b5442b470a6e5`
-- `prd.md`: `7ce5ba6ad79e4c2ce07ae1702a387982023c7128b30139205fc469a930445617`
-- `architecture.md`: `0163bc8d4f1d84bd1c73d07fa98cbac6ac48dbfdf658e91583bc3989006ec4ea`
-- `epics-stories.md`: `8677ab0f6b945232a91e47cde9bbf94bb9770b3573a30de29543157b9cbea6e1`
-- `readiness.md`: `42a0217ed5951b1fd4ae3860a633315fe0ffa79a0d7124e22fa704f2eca7dd42`
+- `brief.md`: `6e02e083665defccbc384fe22060b0b17b72c3c3ebeabd7e23fafafc89b13126`
+- `prd.md`: `079603b597da02dc2f96d33f76a9187dfb5448763f52cd374bea1ad9d4dccb92`
+- `architecture.md`: `7a767c721681257e9f495bfea97bbee5c771e548a6b54203d0c9e2fe12bcf8ca`
+- `epics-stories.md`: `3ef4f68b653a859444c01a2037bcc336846ab4095309053e45dcdb4d563ffd44`
+- `readiness.md`: `5149b9f0a2a5494c8fc4323e6d74fa924603e8acd068ac95d33812f4158e1ebb`

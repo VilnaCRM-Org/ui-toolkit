@@ -41,11 +41,20 @@ consumer (website, crm) -> package.json URL pin + bun.lock + config/ui-toolkit-c
 
 ```bash
 push to main
-  -> autorelease.yml (contents: write; signing job scope: id-token: write, attestations: write)
-       changelog -> make package -> make lint-licenses -> write-release-checksum.sh
-       -> make sign-release        (cosign keyless bundle + cosign key bundle)
-       -> attest-build-provenance  (subject: the uploaded tarball; bundle path output)
-       -> make verify-release      (both bundles + provenance, self-check; fails closed)
+  -> autorelease.yml, three jobs chained with needs:
+     job build   (contents: write; App token; no id-token, no cosign secrets)
+       changelog (git-push: false) -> make package -> make lint-licenses
+       -> write-release-checksum.sh -> upload dist/ and a git bundle of the release
+          commit and tag as workflow artifacts
+     job sign    (contents: read, id-token: write, attestations: write; the only job
+                  that sees COSIGN_PRIVATE_KEY and COSIGN_PASSWORD; no App token)
+       download dist/ -> make sign-release   (cosign keyless bundle + cosign key bundle)
+       -> attest-build-provenance (subject: the tarball; bundle path output)
+       -> make verify-release     (both bundles + provenance; fails closed)
+       -> upload the four signature assets as a workflow artifact
+     job publish (contents: write; App token; no id-token)
+       download dist/, signature assets and the git bundle
+       -> make verify-release again (the tarball is re-checked before anything is pushed)
        -> push release commit -> push tag
        -> gh release create  (tgz, .sha256, keyless bundle, key bundle,
                               provenance bundle, cosign.pub)  -- one call, immutable
@@ -83,12 +92,15 @@ consumers
 - The identity is the release workflow, not a reusable `service-publish.yml`: ui-toolkit is
   outside the platform's `ClusterImagePolicy` (FR-36 covers deployable repositories only).
 
-### 3.3 Files (all additive; none at the repository root)
+### 3.3 Files (new files are not at the repository root; several existing files are edited)
 
 - `scripts/ci/release-signing-policy.sh`: identity, issuer, bundle name helpers.
 - `scripts/ci/sign-release-tarball.sh <dist>`: signs both ways; fails closed (UT-FR-3).
 - `scripts/ci/verify-release-signatures.sh <dist> [pubkey]`: UT-FR-7 verifier. Works on a
-  local directory so it also runs against downloaded assets.
+  local directory so it also runs against downloaded assets. With `VERIFY_DRY_RUN=1` it
+  verifies the key bundle only against the given public key, prints which checks it skipped
+  (keyless identity, provenance) and rejects the switch when `GITHUB_WORKFLOW` is the release
+  workflow; the release workflow never sets it.
 - `scripts/ci/check-not-deployable.sh [root]`: UT-FR-19 check.
 - `.github/renovate/ui-toolkit-consumer.json`: the shareable preset (UT-FR-15, UT-FR-16).
 - `Makefile`: targets `sign-release`, `verify-release`, `lint-not-deployable`,
@@ -99,7 +111,9 @@ consumers
   `tests/bats/renovate_preset.bats`, plus edits to `release_provenance.bats`,
   `autorelease_push_ordering.bats`, `consumer_docs_contract.bats`,
   `make-target-coverage.tsv`; fixtures under `tests/bats/fixtures/release-signing/`.
-- `CONSUMING.md`, `CONTRIBUTING.md`: docs.
+- `CONSUMING.md`, `CONTRIBUTING.md`, `README.md`: docs. The README Releases section still
+  says the attestation names the tagged commit and gives the old verify command; both change
+  with ADR-E20-3 and R-E20-7.
 
 > Assumption: scripts stay in bash with `jq` (already present in CI images; used by
 > `verify-release-asset.sh`), matching the existing release scripts. TypeScript with 100%
@@ -115,11 +129,14 @@ consumers
 - Status: Accepted.
 - Context: releases are immutable; `release-provenance.yml` runs after publication and
   cannot attach assets. The org requires the release to "verify when published".
-- Decision: sign and attest in the release job, verify, then push and create the release
-  with all assets in one call.
-- Consequences: `autorelease.yml` gains `id-token: write` and `attestations: write`
-  (job-scoped); a signing failure leaves no tag. The post-publication workflow becomes an
-  independent re-verification.
+- Decision: build in one job, sign and attest in a separate job, verify, then push and create
+  the release with all assets in one call from a third job. The workflow shape allows this
+  because the changelog action does not push (`git-push: false`): the release commit and tag
+  exist only locally in the build job and travel to the publish job as a git bundle artifact.
+- Consequences: `autorelease.yml` becomes three jobs (`build`, `sign`, `publish`); only `sign`
+  holds `id-token: write`, `attestations: write` and the cosign secrets, and only `build` and
+  `publish` hold the App token. A signing failure leaves no tag because `publish` needs
+  `sign`. The post-publication workflow becomes an independent re-verification.
 - Rejected: signing in `release-provenance.yml` (assets cannot be added); a separate
   post-release signing workflow that uploads (breaks immutability).
 
@@ -136,8 +153,21 @@ consumers
 - Status: Accepted.
 - Decision: keep `actions/attest-build-provenance` (already pinned and in use), move its
   subject from the re-pack to the uploaded tarball, and publish its bundle as an asset so it
-  verifies offline (`cosign verify-blob-attestation` or `gh attestation verify --bundle`).
-  The re-pack comparison in `release-provenance.yml` stays as the reproducibility proof.
+  verifies without the attestations API. The re-pack comparison in `release-provenance.yml`
+  stays as the reproducibility proof.
+- What the attestation proves, precisely: the tarball with this digest was produced by the
+  `autorelease.yml` run on the triggering commit of `main`. The tarball also contains the
+  release commit's `package.json` version, which that commit changes, so the attested source
+  commit is the parent of the tagged release commit, not the tag itself. The binding is checked,
+  not assumed: `release-provenance.yml` asserts that `git rev-parse <tag>^` equals the source
+  digest recorded in the attestation and that the re-pack from the tag has the attested
+  digest.
+- Offline claim, narrowed: only the key bundle verifies with no network and no extra input
+  (public key plus the bundle). `gh attestation verify --bundle` additionally needs a
+  trusted-root file; a consumer that wants offline provenance generates one with
+  `gh attestation trusted-root` on a connected machine, commits or carries it, and refreshes it
+  when Sigstore rotates its root. This is documented as best effort in `CONSUMING.md`; the
+  default consumer path verifies provenance online.
 - Rejected: a hand-built SLSA predicate (needless code); dropping the re-pack check.
 
 ### ADR-E20-4 Renovate with a shared preset; digests refreshed by a consumer step
@@ -176,9 +206,10 @@ consumers
 
 ## 5. Failure modes and ordering contract
 
-- Key secret missing or wrong password: `make sign-release` exits 1; no tag, no release.
+- Key secret missing or wrong password: `make sign-release` exits 1 in the `sign` job;
+  `publish` never starts, so there is no tag and no release.
 - Keyless token unavailable (`id-token` not granted): same.
-- Signature check fails after signing: exit 1 before the push.
+- Signature check fails after signing or before the push: exit 1 before the push.
 - Release creation fails after the tag push: the existing behaviour (daily asset check turns
   red); signing adds no new failure window because it runs before the push.
 - Immutable release with a bad signature already published: cut a new version; do not edit.
@@ -187,12 +218,15 @@ consumers
 
 ## 6. Security and permissions
 
-- `permissions: {}` at workflow top level stays. The signing job adds only `id-token: write`
-  and `attestations: write` beside `contents: write`. The post-release workflow loses its
+- `permissions: {}` at workflow top level stays. Per job: `build` has `contents: write`
+  (App token for the checkout); `sign` has `contents: read`, `id-token: write` and
+  `attestations: write`; `publish` has `contents: write`. The post-release workflow loses its
   attest step (ADR-E20-3), so it drops `id-token: write` and `attestations: write` and keeps
   `contents: read` only.
-- `autorelease.yml` has one job, so `id-token: write` is visible to every step in it, including
-  the third-party changelog action (R-E20-9).
+- The keyless identity is the workflow file, so any step of any job in it could in principle
+  request an OIDC token if the job had `id-token: write`. Only `sign` has it, and `sign` runs
+  no third-party code except SHA-pinned installer and attest actions; the third-party
+  changelog action runs in `build`, which has no `id-token` (R-E20-9, resolved).
 - The private key is read through `env://COSIGN_PRIVATE_KEY`; it is not written to the
   workspace, and `make lint-secrets` still scans the tree. Org secret visibility for the repo
   is an admin step (same pattern as `VILNACRM_APP_ID`, issue #162 notes).
@@ -224,17 +258,23 @@ consumers
   the version and records the format in the verifier test fixtures.
 - R-E20-5: Renovate not approved by the org. Mitigation: ADR-E20-4 fallback.
 - R-E20-6: workflow edit weakens the push-ordering contract. Mitigation: extend
-  `autorelease_push_ordering.bats` first; sign and verify must precede the push.
+  `autorelease_push_ordering.bats` first; the push step lives only in `publish`, `publish`
+  `needs: sign`, and `make verify-release` precedes the push inside `publish`.
 - R-E20-7: the provenance attestation produced before the release commit records the
-  triggering commit on `main`, not the later `chore(release)` tag commit. Consumers therefore
-  verify `--source-ref refs/heads/main` and the workflow identity, not the tag ref. The
-  `release provenance` re-pack from the tag stays as the proof that the tag source produces the
-  same bytes. Recorded so nobody "fixes" the check by pinning the tag ref.
+  triggering commit on `main`, not the later `chore(release)` tag commit, although the tarball
+  contains that commit's `package.json`. Consumers therefore verify `--source-ref
+refs/heads/main` and the workflow identity, not the tag ref. The binding between the two is
+  checked in `release-provenance.yml` (tag parent equals the attested source digest; re-pack
+  from the tag has the attested digest), see ADR-E20-3. Recorded so nobody "fixes" the check by
+  pinning the tag ref.
 - R-E20-8: keyless signing cannot run in the pull-request dry run (no Rekor, no OIDC for forks).
   The dry run covers the key path and the verifier's negative cases; the keyless path is first
   proven by the real release, and the post-release workflow re-verifies it. A failed keyless
   step still stops the release before the tag (section 5).
-- R-E20-9: the OIDC token permission is job-wide and the release job also runs
-  `TriPSs/conventional-changelog-action`. Mitigation: the action stays SHA-pinned; splitting
-  signing into a second job (tarball passed as an artifact) is a valid hardening the
-  implementer may choose if it keeps the push-ordering contract.
+- R-E20-9 (resolved by design): the OIDC token permission is job-wide, so in a single job the
+  third-party `TriPSs/conventional-changelog-action` could have minted a signature that
+  consumers accept. Mitigation: signing and attestation run in the separate `sign` job
+  (ADR-E20-1); the changelog action runs in `build` with no `id-token`. Residual: a compromised
+  SHA-pinned installer or attest action inside `sign` could still sign; that is the same trust
+  every keyless release extends to its signing steps, and the key signature adds a second,
+  independent identity.
