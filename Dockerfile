@@ -11,16 +11,16 @@ SHELL ["/bin/sh", "-lc"]
 # icu-data-full replaces it and keeps the localisation tests meaningful.
 RUN apk add --no-cache \
       bash=5.2.37-r0 \
-      busybox=1.37.0-r21 \
       busybox-binsh=1.37.0-r21 \
+      busybox=1.37.0-r21 \
       g++=14.2.0-r6 \
       icu-data-full=76.1-r1 \
       jq=1.8.2-r0 \
       libcrypto3=3.5.10-r0 \
       libssl3=3.5.10-r0 \
       make=4.4.1-r3 \
-      musl=1.2.5-r13 \
       musl-utils=1.2.5-r13 \
+      musl=1.2.5-r13 \
       nodejs=22.23.5-r0 \
       npm=11.6.4-r0 \
       procps-ng=4.0.4-r3 \
