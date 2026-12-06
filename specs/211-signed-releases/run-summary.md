@@ -61,7 +61,7 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
   target passed: `Dockerfile` default and `INSTALL_CHROMIUM=true`, `Dockerfile.rca` and
   `Dockerfile.playwright` (built from scratch copies that only add the sandbox proxy CA; the
   committed files carry no CA). Trivy at the repository's pinned digest with `--scanners vuln
-  --severity HIGH,CRITICAL --ignore-unfixed --pkg-types os` on each built image: 0 findings.
+--severity HIGH,CRITICAL --ignore-unfixed --pkg-types os` on each built image: 0 findings.
   hadolint with `.hadolint.yaml` on the three Dockerfiles: exit 0 (DL3066 info only). The
   package lists are sorted byte-wise for the SonarCloud `docker:S7018` rule. The make scan
   targets build the committed Dockerfiles and cannot reach the registries from the sandbox, so
