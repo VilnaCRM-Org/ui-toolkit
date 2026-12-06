@@ -72,8 +72,9 @@ runs in a cluster); production code changes in this planning PR.
 ## Risks (summary; detail in architecture.md)
 
 - Key custody and secret visibility are human steps (S6.2, NFR-17) and can block S20.1.
-- Immutable releases: a signing mistake cannot be repaired by editing assets; the next version
-  must be cut.
+- Immutable releases: a signing mistake found after publication cannot be repaired by editing
+  assets; the next version must be cut. A signing failure before publication stops the run
+  before any tag is pushed and is fixed by repairing the key and re-running.
 - A bump PR can never be fully automatic while consumers keep a committed digests file.
 - `website` is three minor versions behind (v0.5.0 against v0.8.0); its first
   signed bump may carry API changes.

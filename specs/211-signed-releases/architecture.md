@@ -42,18 +42,24 @@ consumer (website, crm) -> package.json URL pin + bun.lock + config/ui-toolkit-c
 ```bash
 push to main
   -> autorelease.yml, three jobs chained with needs:
-     job build   (contents: write; App token; no id-token, no cosign secrets)
+     job build   (contents: write; App token; no id-token, no cosign secrets;
+                  outputs: skipped, tag, version)
        changelog (git-push: false) -> make package -> make lint-licenses
-       -> write-release-checksum.sh -> upload dist/ and a git bundle of the release
-          commit and tag as workflow artifacts
-     job sign    (contents: read, id-token: write, attestations: write; the only job
+       -> write-release-checksum.sh -> upload dist/, the release notes and a git bundle
+          of the release commit and tag as workflow artifacts
+     job sign    (needs: build; if: needs.build.outputs.skipped == 'false';
+                  contents: read, id-token: write, attestations: write; the only job
                   that sees COSIGN_PRIVATE_KEY and COSIGN_PASSWORD; no App token)
-       download dist/ -> make sign-release   (cosign keyless bundle + cosign key bundle)
+       checkout github.sha -> download dist/
+       -> make sign-release   (cosign keyless bundle + cosign key bundle)
        -> attest-build-provenance (subject: the tarball; bundle path output)
        -> make verify-release     (both bundles + provenance; fails closed)
        -> upload the four signature assets as a workflow artifact
-     job publish (contents: write; App token; no id-token)
-       download dist/, signature assets and the git bundle
+     job publish (needs: [build, sign]; if: needs.build.outputs.skipped == 'false';
+                  contents: write; its own App token; no id-token)
+       checkout github.sha -> download dist/, signature assets and the git bundle
+       -> release commit check (parent is github.sha; changes only package.json and
+          CHANGELOG.md)
        -> make verify-release again (the tarball is re-checked before anything is pushed)
        -> push release commit -> push tag
        -> gh release create  (tgz, .sha256, keyless bundle, key bundle,
@@ -99,8 +105,9 @@ consumers
 - `scripts/ci/verify-release-signatures.sh <dist> [pubkey]`: UT-FR-7 verifier. Works on a
   local directory so it also runs against downloaded assets. With `VERIFY_DRY_RUN=1` it
   verifies the key bundle only against the given public key, prints which checks it skipped
-  (keyless identity, provenance) and rejects the switch when `GITHUB_WORKFLOW` is the release
-  workflow; the release workflow never sets it.
+  (keyless identity, provenance) and rejects the switch when `GITHUB_WORKFLOW_REF` names
+  `autorelease.yml`; the release workflow never sets it. `sign-release-tarball.sh` applies the
+  same guard to `SIGN_DRY_RUN`.
 - `scripts/ci/check-not-deployable.sh [root]`: UT-FR-19 check.
 - `.github/renovate/ui-toolkit-consumer.json`: the shareable preset (UT-FR-15, UT-FR-16).
 - `Makefile`: targets `sign-release`, `verify-release`, `lint-not-deployable`,
@@ -135,8 +142,11 @@ consumers
   exist only locally in the build job and travel to the publish job as a git bundle artifact.
 - Consequences: `autorelease.yml` becomes three jobs (`build`, `sign`, `publish`); only `sign`
   holds `id-token: write`, `attestations: write` and the cosign secrets, and only `build` and
-  `publish` hold the App token. A signing failure leaves no tag because `publish` needs
-  `sign`. The post-publication workflow becomes an independent re-verification.
+  `publish` mint an App token (each its own; the action revokes a token when its job ends).
+  `build` exposes the changelog step's `skipped` output, and `sign` and `publish` run only when
+  it is `false`, which keeps today's "no release on a non-releasable push" guard. A signing
+  failure leaves no tag because `publish` needs `sign`. The post-publication workflow becomes
+  an independent re-verification.
 - Rejected: signing in `release-provenance.yml` (assets cannot be added); a separate
   post-release signing workflow that uploads (breaks immutability).
 
@@ -158,7 +168,9 @@ consumers
 - What the attestation proves, precisely: the tarball with this digest was produced by the
   `autorelease.yml` run on the triggering commit of `main`. The tarball also contains the
   release commit's `package.json` version, which that commit changes, so the attested source
-  commit is the parent of the tagged release commit, not the tag itself. The binding is checked,
+  commit is the parent of the tagged release commit, not the tag itself. That holds only if the
+  changelog action does not pull a newer `main` first, so the release workflow sets
+  `skip-git-pull: true` (T20.1.5) and `publish` asserts the parent before pushing. The binding is checked,
   not assumed: `release-provenance.yml` asserts that `git rev-parse <tag>^` equals the source
   digest recorded in the attestation and that the re-pack from the tag has the attested
   digest.
@@ -212,7 +224,13 @@ consumers
 - Signature check fails after signing or before the push: exit 1 before the push.
 - Release creation fails after the tag push: the existing behaviour (daily asset check turns
   red); signing adds no new failure window because it runs before the push.
-- Immutable release with a bad signature already published: cut a new version; do not edit.
+- Recovery: every failure above happens before the push, so nothing is published; repair the
+  key, secret or outage and re-run the workflow (or its failed jobs). The release version is
+  computed again from the same untagged history, so a re-run cuts the same version.
+- Immutable release with a bad signature already published (found only after publication):
+  cut a new version; do not edit.
+- Non-releasable push (`skipped` is not `false`): `build` packs nothing and `sign` and
+  `publish` are skipped, as today.
 - Rekor outage: keyless signing fails, so the release fails; a re-run after the outage is safe
   because no tag was pushed.
 
@@ -226,7 +244,8 @@ consumers
 - The keyless identity is the workflow file, so any step of any job in it could in principle
   request an OIDC token if the job had `id-token: write`. Only `sign` has it, and `sign` runs
   no third-party code except SHA-pinned installer and attest actions; the third-party
-  changelog action runs in `build`, which has no `id-token` (R-E20-9, resolved).
+  changelog action runs in `build`, which has no `id-token`. It can still influence what
+  `sign` signs, because it runs before packaging; that residual is R-E20-9.
 - The private key is read through `env://COSIGN_PRIVATE_KEY`; it is not written to the
   workspace, and `make lint-secrets` still scans the tree. Org secret visibility for the repo
   is an admin step (same pattern as `VILNACRM_APP_ID`, issue #162 notes).
@@ -259,7 +278,8 @@ consumers
 - R-E20-5: Renovate not approved by the org. Mitigation: ADR-E20-4 fallback.
 - R-E20-6: workflow edit weakens the push-ordering contract. Mitigation: extend
   `autorelease_push_ordering.bats` first; the push step lives only in `publish`, `publish`
-  `needs: sign`, and `make verify-release` precedes the push inside `publish`.
+  needs `build` and `sign`, and the release-commit check and `make verify-release` precede the
+  push inside `publish`.
 - R-E20-7: the provenance attestation produced before the release commit records the
   triggering commit on `main`, not the later `chore(release)` tag commit, although the tarball
   contains that commit's `package.json`. Consumers therefore verify `--source-ref
@@ -271,10 +291,28 @@ refs/heads/main` and the workflow identity, not the tag ref. The binding between
   The dry run covers the key path and the verifier's negative cases; the keyless path is first
   proven by the real release, and the post-release workflow re-verifies it. A failed keyless
   step still stops the release before the tag (section 5).
-- R-E20-9 (resolved by design): the OIDC token permission is job-wide, so in a single job the
-  third-party `TriPSs/conventional-changelog-action` could have minted a signature that
-  consumers accept. Mitigation: signing and attestation run in the separate `sign` job
-  (ADR-E20-1); the changelog action runs in `build` with no `id-token`. Residual: a compromised
-  SHA-pinned installer or attest action inside `sign` could still sign; that is the same trust
-  every keyless release extends to its signing steps, and the key signature adds a second,
-  independent identity.
+- R-E20-9 (residual risk, reduced, not resolved): the third-party
+  `TriPSs/conventional-changelog-action` runs in `build` before `make package`, with the App
+  token, and can change the working tree that is packed. `sign` signs and attests whatever
+  `build` uploaded, so a compromised action could get a tampered tarball signed.
+  What the job split removes: the action can no longer mint a keyless signature or attestation
+  itself (no `id-token` in `build`) and never sees the cosign key (secrets only in `sign`).
+  What mitigates the rest, and what does not:
+  - The action is pinned to a full commit SHA (`469f0e5`, v6.5.0) and moves only through a
+    reviewed Dependabot PR, so a compromise of its tags does not reach the release.
+  - Prevention for committed changes: `publish` refuses a release commit whose parent is not
+    `github.sha` or that changes any file other than `package.json` and `CHANGELOG.md`
+    (T20.1.5), so the action cannot add source changes to the tagged tree unnoticed.
+  - Detection for uncommitted changes: `release-provenance.yml` re-packs from the tag and
+    compares its digest with the published asset and the attested subject (ADR-E20-3,
+    T20.1.6). A tarball packed from a modified working tree fails that check, but only after
+    publication; the release is then superseded by the next version (section 5).
+  - Not a mitigation: `sign` and `publish` re-checking the tarball against the `.sha256`
+    sidecar, because `build` writes the sidecar from the same `dist/`; a tampered tarball comes
+    with a matching sidecar. `make verify-release` proves the signatures, not the build.
+    Removing the residual would mean packing in a job that runs no third-party code (for example
+    re-packing in `sign` from the release commit and comparing digests before signing); that
+    costs a second `make start-bun` and `make package` and is left as a follow-up decision.
+    Separately, a compromised SHA-pinned installer or attest action inside `sign` could still
+    sign; that is the trust every keyless release extends to its signing steps, and the key
+    signature adds a second, independent identity.

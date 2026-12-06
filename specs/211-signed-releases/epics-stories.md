@@ -29,6 +29,7 @@ threshold lowered; no protected config edited; every new `uses:` pinned by SHA w
 ```bash
 S6.2 (org key, human) --> T20.1.9 part A (secrets, config/cosign.pub) --> S20.1 merge
 S20.1 merge --> T20.1.9 part B (first signed release verified, post-merge)
+T20.1.1 (spike) --> T20.1.2, T20.1.3 --> T20.1.4 --> T20.1.5, T20.1.6, T20.1.7 (T20.1.8 alongside)
 S20.1 --> S20.2 (consumers: verify gate + manual pin to first signed release)
 S20.1 --> S20.3 (needs a signed release; consumer PRs after S20.2 lands)
 S8.1 (ApplicationSet) -----> S20.4 (independent for the repo check; fixture half after S8.1)
@@ -54,8 +55,11 @@ provenance, so that consumers can verify what they install.
   the published assets with the pinned identity and with the committed public key.
 - Given an unsigned tarball, when the consumer check runs, then it fails with a message that
   names the missing bundle.
-- Given the key secrets missing, when the release job runs, then it fails before the release
-  commit and tag are pushed.
+- Given the key secrets missing, when the release workflow runs, then the `sign` job fails and
+  `publish` never pushes the release commit or tag.
+- Given a push that the changelog action does not release (`skipped` is not `false`), when the
+  workflow runs, then `sign` and `publish` are skipped and no signature, attestation or
+  release is produced.
 - Verification: cosign verify in CI (`release provenance` workflow and the dry run).
 
 ### Tasks S20.1
@@ -71,11 +75,14 @@ provenance, so that consumers can verify what they install.
   rule of `write-release-checksum.sh`), keyless `sign-blob` to `<tgz>.keyless.sigstore.json`,
   key `sign-blob` with `--key env://COSIGN_PRIVATE_KEY` to `<tgz>.key.sigstore.json`; exit 1 on
   an empty `COSIGN_PRIVATE_KEY` or `COSIGN_PASSWORD` before any signing; never print a secret.
+  `SIGN_DRY_RUN=1` (used by T20.1.7) skips the keyless bundle and is rejected, like
+  `VERIFY_DRY_RUN`, when `GITHUB_WORKFLOW_REF` names `autorelease.yml`.
 - T20.1.3 Add `scripts/ci/verify-release-signatures.sh <dist> [pubkey]`: for the tarball,
   verify keyless (exact identity and issuer, no regexp), key (public key argument, default
   `cosign.pub` in the directory only for the local self-check), and the provenance bundle;
   `VERIFY_DRY_RUN=1` verifies the key bundle only and prints the skipped checks (it is rejected
-  when `GITHUB_WORKFLOW` is the release workflow);
+  when `GITHUB_WORKFLOW_REF` names `autorelease.yml`; `GITHUB_WORKFLOW` holds the workflow's
+  display name, not its file, so it is not used for the check);
   distinct non-zero messages for: tarball missing, bundle missing, signature invalid,
   identity mismatch, key mismatch. Parse any JSON with `jq`, not `grep`.
 - T20.1.4 Makefile targets `sign-release` and `verify-release` (run in the `bun` container only
@@ -84,16 +91,31 @@ provenance, so that consumers can verify what they install.
   documenting them in `CONTRIBUTING.md`.
 - T20.1.5 Edit `.github/workflows/autorelease.yml` into three jobs (ADR-E20-1, R-E20-9).
   `build` keeps the existing steps up to `make lint-licenses` plus the checksum, with
-  `contents: write` and no `id-token`, and uploads `dist/` and a git bundle of the release commit
-  and tag. `sign` (`needs: build`; `contents: read`, `id-token: write`, `attestations: write`)
-  installs cosign (SHA pinned), downloads `dist/`, runs `make sign-release`, runs
+  `contents: write` and no `id-token`, and uploads `dist/`, the release notes file and a git
+  bundle of the release commit and tag. The changelog step gains `skip-git-pull: true` (the dry
+  run already sets it): without it the action pulls `main`, and a push that landed while the run
+  was queued would make the release commit's parent, and the packed code, differ from
+  `github.sha`, which is the source the attestation records (ADR-E20-3). With it, a moved
+  `main` makes the commit push fail before the tag, and the newer push's own run releases.
+  `build` exposes `skipped`, `tag` and `version` (from the changelog step) as job outputs;
+  the packaging, upload and docker steps keep the existing
+  `steps.changelog.outputs.skipped == 'false'` guard. `sign` (`needs: build`,
+  `if: needs.build.outputs.skipped == 'false'`; `contents: read`, `id-token: write`,
+  `attestations: write`) checks out the triggering commit (`persist-credentials: false`, so
+  the scripts and `Makefile` come from the reviewed tree, not from the build job), installs
+  cosign (SHA pinned), downloads `dist/`, runs `make sign-release`, runs
   `actions/attest-build-provenance` on `dist/*.tgz` (bundle path captured), copies the
   provenance bundle to its asset name, runs `make verify-release` and uploads the four signature
-  assets; the cosign secrets are visible to this job only. `publish` (`needs: sign`;
-  `contents: write`, no `id-token`) downloads everything, fetches the release commit and tag
-  from the git bundle, runs `make verify-release` again, pushes the commit, then the tag, then
-  `gh release create` with all six assets in one call. Keep the existing App-token, version
-  preflight and GH006 handling untouched.
+  assets; the cosign secrets are visible to this job only. `publish` (`needs: [build, sign]`,
+  `if: needs.build.outputs.skipped == 'false'`; `contents: write`, no `id-token`) mints its own
+  App token (the build job's token is revoked when that job ends), checks out the triggering
+  commit, downloads everything, fetches the release commit and tag from the git bundle, asserts
+  that the release commit's only parent is `github.sha` and that it changes only `package.json`
+  and `CHANGELOG.md` (R-E20-9), runs `make verify-release` again, pushes the commit, then the
+  tag, then `gh release create` with all six assets in one call. A push that is not releasable
+  (`skipped` is not `false`) runs `build` only and skips `sign` and `publish`, exactly as the
+  current single job skips its packaging and release steps. Keep the existing App-token
+  preflight, version preflight and GH006 handling unchanged in behaviour.
 - T20.1.6 Edit `.github/workflows/release-provenance.yml`: keep the re-pack and digest steps,
   add a step that downloads the published assets with `gh release download` and runs
   `make verify-release`; skip it with a notice for tags earlier than the first signed version
@@ -118,10 +140,16 @@ provenance, so that consumers can verify what they install.
   `attest-build-provenance` step and that `release-provenance.yml` holds `id-token` and
   `attestations` permissions. Extend `release_dry_run.bats` so the dry run keeps the release's
   step order with sign and verify, and assert that `autorelease.yml` never sets `SIGN_DRY_RUN`
-  or `VERIFY_DRY_RUN` (the key-only switches must not reach a real release). Extend
+  or `VERIFY_DRY_RUN` and that both scripts exit non-zero when a switch is set with
+  `GITHUB_WORKFLOW_REF` naming `autorelease.yml` (the key-only switches must not reach a real
+  release). Extend
   `autorelease_push_ordering.bats` for the job split: the push and `gh release create` steps
-  are only in `publish`, `publish` has `needs: sign`, `id-token` and the cosign secrets appear
-  only in `sign`, and the changelog action step is in a job without `id-token`. Fixtures under
+  are only in `publish`, `publish` needs both `build` and `sign`, `sign` and `publish` both
+  carry `if: needs.build.outputs.skipped == 'false'` and `build` exposes `skipped` as a job
+  output (a non-releasable push must not sign or publish), the release-commit scope check
+  precedes the push in `publish`, the changelog step sets `skip-git-pull: true`, `id-token`
+  and the cosign secrets appear only in `sign`, and
+  the changelog action step is in a job without `id-token`. Fixtures under
   `tests/bats/fixtures/release-signing/`.
 - T20.1.9 Human-only (NFR-17), two parts. An agent never creates or reads the private key.
   - Part A, pre-merge, gates the merge of the `autorelease.yml` PR: the org owner obtains the
@@ -131,8 +159,13 @@ provenance, so that consumers can verify what they install.
     reviewed change, and records rotation steps in `CONTRIBUTING.md`.
   - Part B, post-merge, does not gate the merge: the first conventional-commit merge to `main`
     produces the first signed release, and the owner checks it (`make verify-release` on the
-    published assets, `release provenance` green). A failure is fixed by cutting the next
-    version, never by editing the immutable release.
+    published assets, `release provenance` green). Recovery depends on where the run failed.
+    A run that fails closed (missing or wrong key or password, keyless or attestation error,
+    a failed `make verify-release` in `sign` or `publish`) stops before the commit and tag are
+    pushed, so nothing is published: repair the key or secret and re-run the workflow (or its
+    failed jobs). Only a failure found after publication (the release exists and a check of its
+    assets fails) is fixed by cutting the next version, never by editing the immutable
+    release.
 - T20.1.10 Docs: `CONSUMING.md` "Wiring the dependency" and verification sections, and
   `CONTRIBUTING.md` release and supply-chain sections; update `consumer_docs_contract.bats`.
 

@@ -24,9 +24,13 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
   repository, and the consumer facts in the `website` and `crm` checkouts (package.json pin,
   Makefile `lint-ui-toolkit`, `config/ui-toolkit-checksums.json`, dependabot).
 - Independent review of the readiness: run on 2026-12-06 by an independent readiness agent
-  after the author check. Verdict READY WITH CONDITIONS; 3 MAJOR and 12 MINOR findings, 11
-  fixed in the bundle and 4 accepted (readiness.md, "Independent review"). A second round
-  addressed the 14 cubic-dev-ai comments of review 6207617307 (readiness.md, "Review round 2").
+  after the author check. Verdict READY WITH CONDITIONS; 3 MAJOR and 12 MINOR findings, 12
+  fixed in the bundle and 3 accepted (readiness.md, "Independent review"; IR12 moved from
+  accepted to fixed in round 2). A second round addressed the 14 cubic-dev-ai comments of
+  review 6207617307 (readiness.md, "Review round 2"). A third, independent round re-reviewed
+  the round 2 design change and the five cubic-dev-ai comments of review 6207702131: 4 MAJOR
+  and 8 MINOR findings, all 12 fixed, R-E20-9 kept as an accepted residual risk; verdict READY
+  WITH CONDITIONS for the current bundle (readiness.md, "Review round 3").
 
 ## Assumptions recorded
 
@@ -189,8 +193,8 @@ workflow, no Makefile and no root file was changed; the bundle is `specs/211-sig
 ## Artifact sha256 (run-summary.md excluded, it cannot hash itself)
 
 - `research.md`: `dbeb4fccee484d23abedf6d6b6fc0d012c583406a4d10b37f6b90700b90fac8a`
-- `brief.md`: `6e02e083665defccbc384fe22060b0b17b72c3c3ebeabd7e23fafafc89b13126`
+- `brief.md`: `1237f7e40cb5cb6c1e453260c7af4a980f74278c67894206ce47ee12452707c3`
 - `prd.md`: `079603b597da02dc2f96d33f76a9187dfb5448763f52cd374bea1ad9d4dccb92`
-- `architecture.md`: `7a767c721681257e9f495bfea97bbee5c771e548a6b54203d0c9e2fe12bcf8ca`
-- `epics-stories.md`: `3ef4f68b653a859444c01a2037bcc336846ab4095309053e45dcdb4d563ffd44`
-- `readiness.md`: `5149b9f0a2a5494c8fc4323e6d74fa924603e8acd068ac95d33812f4158e1ebb`
+- `architecture.md`: `64dbf4a5d6e8e41f521771a4f3e87714b510a1c43252a07605828d104e7a22f1`
+- `epics-stories.md`: `29796148ec43a5b02add6a729d9cc73e75521b7269005c9237b34aecb9642fca`
+- `readiness.md`: `02f616c3989af9a355bdb40a6e909d84abae8f7407ebec67958085268c2dbc1f`
