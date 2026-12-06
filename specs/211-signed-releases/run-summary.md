@@ -56,8 +56,19 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
 - `bun scripts/ci/check-referenced-paths.ts`: pass ("Referenced-path check passed across 32
   file(s)"). The bundle adds only `specs/` files; the separate Dockerfile re-pins add no new
   root file, so the `Dockerfile` `COPY` list needs no change.
-- Not run: `make lint`, `make ci` and the Docker suites (planning only, no code changed;
-  the Docker-backed targets need the `bun` service).
+- Dockerfile re-pins (e05f479, 9d9142f, 0fd3851): each pin was read from the digest-pinned base
+  image (`apk update && apk policy <pkg>`, `apt-cache policy <pkg>`). `docker build` of every
+  target passed: `Dockerfile` default and `INSTALL_CHROMIUM=true`, `Dockerfile.rca` and
+  `Dockerfile.playwright` (built from scratch copies that only add the sandbox proxy CA; the
+  committed files carry no CA). Trivy at the repository's pinned digest with `--scanners vuln
+  --severity HIGH,CRITICAL --ignore-unfixed --pkg-types os` on each built image: 0 findings.
+  hadolint with `.hadolint.yaml` on the three Dockerfiles: exit 0 (DL3066 info only). The
+  package lists are sorted byte-wise for the SonarCloud `docker:S7018` rule. The make scan
+  targets build the committed Dockerfiles and cannot reach the registries from the sandbox, so
+  the pull-request CI run is their authoritative result.
+- Not run locally: `make lint`, `make ci` and the Docker test suites. The bundle is planning
+  only, and the only code-adjacent change is the Dockerfile re-pins above; those suites run
+  in the pull-request CI, which needs the `bun` service.
 - `bun x markdownlint-cli` briefly rewrote `bun.lock` while resolving; it was restored with
   `git checkout bun.lock` and is not part of the commit.
 
