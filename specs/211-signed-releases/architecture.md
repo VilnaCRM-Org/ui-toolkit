@@ -114,8 +114,8 @@ consumers
   `lint-renovate-preset`; `lint-not-deployable` and `lint-renovate-preset` join `lint`.
 - `.github/workflows/autorelease.yml`, `release-provenance.yml`, `release-asset-check.yml`,
   `release-dry-run.yml`: edited (SHA-pinned actions only).
-- `tests/bats/release-signing.bats`, `tests/bats/not-deployable.bats`,
-  `tests/bats/renovate-preset.bats`, plus edits to `release_provenance.bats`,
+- `tests/bats/release_signing.bats`, `tests/bats/not_deployable.bats`,
+  `tests/bats/renovate_preset.bats`, plus edits to `release_provenance.bats`,
   `autorelease_push_ordering.bats`, `consumer_docs_contract.bats`,
   `make-target-coverage.tsv`; fixtures under `tests/bats/fixtures/release-signing/`.
 - `CONSUMING.md`, `CONTRIBUTING.md`, `README.md`: docs. The README Releases section still

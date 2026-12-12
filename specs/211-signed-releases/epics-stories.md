@@ -130,8 +130,8 @@ provenance, so that consumers can verify what they install.
   with the matching `VERIFY_DRY_RUN=1` (key bundle only against the throwaway public key; the
   verifier lists the keyless and provenance checks as skipped), then prove the negative cases
   on copies (unsigned, tampered, wrong key). The full verifier is exercised against stubbed
-  bundles in `release-signing.bats`. The dry run never uses org secrets.
-- T20.1.8 Tests: `tests/bats/release-signing.bats` with a stubbed `cosign` (positive, key
+  bundles in `release_signing.bats`. The dry run never uses org secrets.
+- T20.1.8 Tests: `tests/bats/release_signing.bats` with a stubbed `cosign` (positive, key
   missing, password missing, two tarballs, zero tarballs, tampered tarball, wrong identity, wrong
   key, missing bundle, secret never in output); extend `release_provenance.bats` and
   `autorelease_push_ordering.bats` (sign and verify precede the push; one `gh release create`
@@ -239,7 +239,7 @@ current.
 - Given a consumer already on the newest release, when the rule runs, then no PR opens.
 - Given an edited preset with `automerge` true, when `make lint-renovate-preset` runs, then it
   fails (the target runs `renovate-config-validator` and then the jq assertions of
-  `renovate-preset.bats`: no `automerge: true`, no prerelease rule removed, no secret).
+  `renovate_preset.bats`: no `automerge: true`, no prerelease rule removed, no secret).
 - Verification: Renovate dry run.
 
 ### Tasks S20.3
@@ -260,7 +260,7 @@ current.
   pattern with its own workflow job and record the choice;
   the target also runs a small `jq` assertion script (`automerge` is not true anywhere,
   prereleases are excluded, no secret name) so the gate itself fails on `automerge: true`, not
-  only the Bats test; `tests/bats/renovate-preset.bats` covers the same assertions with fixtures.
+  only the Bats test; `tests/bats/renovate_preset.bats` covers the same assertions with fixtures.
 - T20.3.4 Consumer adoption hand-off: `renovate.json` in website and crm with
   `extends: ["github>VilnaCRM-Org/ui-toolkit//.github/renovate/ui-toolkit-consumer"]`, and the
   digest refresh step per T20.3.1. Required checks (including the signature verify) stay on the
@@ -291,7 +291,7 @@ that Storybook stays on GitHub Pages, so that it is never deployed by the platfo
   forbidden item.
 - T20.4.2 Makefile target `lint-not-deployable`, added to `lint`; row in
   `tests/bats/make-target-coverage.tsv`; documented in `CONTRIBUTING.md`.
-- T20.4.3 `tests/bats/not-deployable.bats`: passes on the real tree; for each forbidden item
+- T20.4.3 `tests/bats/not_deployable.bats`: passes on the real tree; for each forbidden item
   (an empty `deploy/` directory, `deploy/chart/Chart.yaml`, `deploy/chart/release.yaml`,
   `deploy/chart/values-test.yaml`, a workflow calling `service-publish.yml`, a workflow calling
   `service-ci.yml`, a `ghcr.io/vilnacrm-org/ui-toolkit` push, a Storybook deploy without

@@ -235,10 +235,10 @@ package index before any change.
   base image is Alpine 3.22.5 and the index lists `22.24.0-r0` (it depends on ICU 76, the pinned
   `icu-data-full=76.1-r1`). Fixed: pin `22.24.0-r0`. Every other pin of `Dockerfile` was checked
   against the index and exists; `Dockerfile.playwright` and `Dockerfile.rca` carry no Alpine pins.
-- RR4-2 (MINOR, valid for the cited rule): the new Bats files used underscores. The guidance
-  says files are kebab-case, although the 36 existing Bats files use underscores. Fixed: the
-  three new files are named `release-signing.bats`, `not-deployable.bats` and
-  `renovate-preset.bats` everywhere; edits to existing files keep their names.
+- RR4-2 (MINOR, not adopted): the finding asked for kebab-case names for the new Bats files.
+  All 36 existing files in `tests/bats/` use underscores, so the three new files keep that
+  convention (`release_signing.bats`, `not_deployable.bats`, `renovate_preset.bats`) and the
+  directory keeps one naming style. A rename of the whole suite is a separate decision.
 - RR4-3 (MINOR, valid): one recovery paragraph covered failures before and after the tag push.
   Fixed: architecture section 5 separates them. After the tag push a full re-run stops at the
   version preflight; only the `publish` job is re-run, and only while `main` holds the release
@@ -249,7 +249,7 @@ package index before any change.
   verified local file, or the installed package is compared with the verified digest; the
   tampered-tarball acceptance criterion is kept.
 
-Counts for round 4: 0 BLOCKING, 1 MAJOR, 4 MINOR; 5 fixed, 0 open. No readiness check row or
+Counts for round 4: 0 BLOCKING, 1 MAJOR, 4 MINOR; 4 fixed, 1 not adopted (RR4-2), 0 open. No readiness check row or
 verdict changes.
 
 ### Verdict of the independent review
