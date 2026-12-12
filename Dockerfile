@@ -11,16 +11,22 @@ SHELL ["/bin/sh", "-lc"]
 # icu-data-full replaces it and keeps the localisation tests meaningful.
 RUN apk add --no-cache \
       bash=5.2.37-r0 \
+      busybox-binsh=1.37.0-r21 \
+      busybox=1.37.0-r21 \
       g++=14.2.0-r6 \
       icu-data-full=76.1-r1 \
       jq=1.8.2-r0 \
-      libcrypto3=3.5.9-r0 \
-      libssl3=3.5.9-r0 \
+      libcrypto3=3.5.10-r0 \
+      libssl3=3.5.10-r0 \
       make=4.4.1-r3 \
-      nodejs=22.23.2-r0 \
+      musl-utils=1.2.5-r13 \
+      musl=1.2.5-r13 \
+      nodejs=22.24.0-r0 \
       npm=11.6.4-r0 \
       procps-ng=4.0.4-r3 \
-      python3=3.12.15-r0 \
+      python3=3.12.16-r0 \
+      ssl_client=1.37.0-r21 \
+      zlib=1.4-r0 \
     && if [ "$INSTALL_CHROMIUM" = "true" ]; then \
          apk add --no-cache \
            chromium=142.0.7444.59-r0 \

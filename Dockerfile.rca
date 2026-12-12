@@ -12,13 +12,21 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      ca-certificates=20230311+deb12u1 \
+      apt=2.6.2 \
+      ca-certificates=20250419~deb12u2 \
       curl=7.88.1-10+deb12u15 \
-      jq=1.6-2.1+deb12u2 \
+      jq=1.6-2.1+deb12u3 \
+      libapt-pkg6.0=2.6.2 \
+      libpam-modules-bin=1.5.2-6+deb12u3 \
+      libpam-modules=1.5.2-6+deb12u3 \
+      libpam-runtime=1.5.2-6+deb12u3 \
+      libpam0g=1.5.2-6+deb12u3 \
       libpcre2-8-0=10.42-1+deb12u2 \
+      libzstd1=1.5.4+dfsg2-5+deb12u1 \
       make=4.3-4.1 \
       perl-base=5.36.0-7+deb12u4 \
-      tar=1.34+dfsg-1.2+deb12u1; \
+      tar=1.34+dfsg-1.2+deb12u1 \
+      zlib1g=1:1.2.13.dfsg-1+deb12u1; \
     rm -rf /var/lib/apt/lists/*; \
     ARCH="${TARGETARCH:-$(uname -m)}"; \
     if [ "$ARCH" = "amd64" ] || [ "$ARCH" = "x86_64" ]; then \
