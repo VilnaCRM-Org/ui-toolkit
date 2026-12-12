@@ -33,7 +33,11 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
   review 6207617307 (readiness.md, "Review round 2"). A third, independent round re-reviewed
   the round 2 design change and the five cubic-dev-ai comments of review 6207702131: 4 MAJOR
   and 8 MINOR findings, all 12 fixed, R-E20-9 kept as an accepted residual risk; verdict READY
-  WITH CONDITIONS for the current bundle (readiness.md, "Review round 3").
+  WITH CONDITIONS for the current bundle (readiness.md, "Review round 3"). A fourth round
+  addressed five findings of the automated review of PR #212 (1 MAJOR, 4 MINOR, all valid, all
+  fixed): the unserved `nodejs` pin in `Dockerfile`, kebab-case names for the new Bats files, the
+  split recovery guidance around the tag push, the verifier's vendor dependencies and the
+  install of the verified tarball (readiness.md, "Review round 4").
 
 ## Assumptions recorded
 
@@ -53,6 +57,10 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
   repository `.markdownlint.yaml` (the `specs/` directory is normally ignored by
   `.markdownlintignore`, so the ignore file was bypassed to lint the bundle anyway): pass
   after fixing MD040 and MD024 findings.
+- Review round 4: the `x86_64` `main` and `community` indexes of Alpine v3.22 were downloaded and
+  parsed; the base image reports Alpine 3.22.5; `nodejs` is served as `22.24.0-r0` (not
+  `22.23.5-r0`) and the other 21 pins of `Dockerfile` match the index exactly. A trial
+  `apk add` in the base image could not be shown in this sandbox, so the index is the evidence.
 - `bun scripts/ci/check-referenced-paths.ts`: pass ("Referenced-path check passed across 32
   file(s)"). The bundle adds only `specs/` files; the separate Dockerfile re-pins add no new
   root file, so the `Dockerfile` `COPY` list needs no change.
@@ -210,6 +218,6 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
 - `research.md`: `dbeb4fccee484d23abedf6d6b6fc0d012c583406a4d10b37f6b90700b90fac8a`
 - `brief.md`: `1237f7e40cb5cb6c1e453260c7af4a980f74278c67894206ce47ee12452707c3`
 - `prd.md`: `079603b597da02dc2f96d33f76a9187dfb5448763f52cd374bea1ad9d4dccb92`
-- `architecture.md`: `64dbf4a5d6e8e41f521771a4f3e87714b510a1c43252a07605828d104e7a22f1`
-- `epics-stories.md`: `29796148ec43a5b02add6a729d9cc73e75521b7269005c9237b34aecb9642fca`
-- `readiness.md`: `02f616c3989af9a355bdb40a6e909d84abae8f7407ebec67958085268c2dbc1f`
+- `architecture.md`: `4996852d7bba5c5e1660975ec1ecf2c4d3eefea5bddd695f2bfb4d246f94b89b`
+- `epics-stories.md`: `cc389164135b5d9f48b9e5fec5f3e286e962f8fbf69584ff16311250be51a7f4`
+- `readiness.md`: `9a422e7ca3b2140811aa11c25cc7a51375168ab29dc274c89d079263ead01b71`

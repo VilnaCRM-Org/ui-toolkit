@@ -114,8 +114,8 @@ consumers
   `lint-renovate-preset`; `lint-not-deployable` and `lint-renovate-preset` join `lint`.
 - `.github/workflows/autorelease.yml`, `release-provenance.yml`, `release-asset-check.yml`,
   `release-dry-run.yml`: edited (SHA-pinned actions only).
-- `tests/bats/release_signing.bats`, `tests/bats/not_deployable.bats`,
-  `tests/bats/renovate_preset.bats`, plus edits to `release_provenance.bats`,
+- `tests/bats/release-signing.bats`, `tests/bats/not-deployable.bats`,
+  `tests/bats/renovate-preset.bats`, plus edits to `release_provenance.bats`,
   `autorelease_push_ordering.bats`, `consumer_docs_contract.bats`,
   `make-target-coverage.tsv`; fixtures under `tests/bats/fixtures/release-signing/`.
 - `CONSUMING.md`, `CONTRIBUTING.md`, `README.md`: docs. The README Releases section still
@@ -224,9 +224,19 @@ consumers
 - Signature check fails after signing or before the push: exit 1 before the push.
 - Release creation fails after the tag push: the existing behaviour (daily asset check turns
   red); signing adds no new failure window because it runs before the push.
-- Recovery: every failure above happens before the push, so nothing is published; repair the
-  key, secret or outage and re-run the workflow (or its failed jobs). The release version is
-  computed again from the same untagged history, so a re-run cuts the same version.
+- Recovery before the tag push (key or secret missing, keyless token unavailable, a signature
+  check that fails, the release commit check): nothing is published, so repair the cause and
+  re-run the workflow or its failed jobs. The release version is computed again from the same
+  untagged history, so a re-run cuts the same version.
+- Recovery after the tag push (the tag exists, `gh release create` failed): do not re-run the
+  whole workflow. The version preflight (`check-release-version.sh`) sees the existing tag, and
+  the changelog step would also compute the next version. Re-run only the failed `publish` job,
+  which reuses the `build` and `sign` artifacts of the same run and the same `github.sha`. That
+  is safe only while `main` still holds the release commit, the tag points at it, and no release
+  exists for the tag: the commit and tag pushes then change nothing, `make verify-release`
+  re-checks the tarball, and `gh release create` runs once. If `main` moved on, or a release
+  already exists, do not re-run; a maintainer attaches the six verified assets to the tag by
+  hand with the same single `gh release create` call, or cuts a new version.
 - Immutable release with a bad signature already published (found only after publication):
   cut a new version; do not edit.
 - Non-releasable push (`skipped` is not `false`): `build` packs nothing and `sign` and

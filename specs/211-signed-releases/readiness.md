@@ -226,6 +226,32 @@ T20.1.8; the key-only switches never set by the release workflow (T20.1.7, T20.1
 Counts for round 3: 0 BLOCKING, 4 MAJOR, 8 MINOR; 12 fixed, 0 open; one residual risk accepted
 (R-E20-9).
 
+### Review round 4 (automated review of PR #212, five findings)
+
+Each finding was checked against the repository, the real release workflow and the Alpine
+package index before any change.
+
+- RR4-1 (MAJOR, valid): `nodejs=22.23.5-r0` in `Dockerfile` is not served by Alpine 3.22; the
+  base image is Alpine 3.22.5 and the index lists `22.24.0-r0` (it depends on ICU 76, the pinned
+  `icu-data-full=76.1-r1`). Fixed: pin `22.24.0-r0`. Every other pin of `Dockerfile` was checked
+  against the index and exists; `Dockerfile.playwright` and `Dockerfile.rca` carry no Alpine pins.
+- RR4-2 (MINOR, valid for the cited rule): the new Bats files used underscores. The guidance
+  says files are kebab-case, although the 36 existing Bats files use underscores. Fixed: the
+  three new files are named `release-signing.bats`, `not-deployable.bats` and
+  `renovate-preset.bats` everywhere; edits to existing files keep their names.
+- RR4-3 (MINOR, valid): one recovery paragraph covered failures before and after the tag push.
+  Fixed: architecture section 5 separates them. After the tag push a full re-run stops at the
+  version preflight; only the `publish` job is re-run, and only while `main` holds the release
+  commit, the tag points at it and no release exists.
+- RR4-4 (MINOR, valid): T20.2.2 omitted the verifier's dependencies. Fixed: the vendor step
+  copies `release-signing-policy.sh` and names `gh` as a required tool.
+- RR4-5 (MINOR, valid): the consumer flow fetched the tarball twice. Fixed: the install uses the
+  verified local file, or the installed package is compared with the verified digest; the
+  tampered-tarball acceptance criterion is kept.
+
+Counts for round 4: 0 BLOCKING, 1 MAJOR, 4 MINOR; 5 fixed, 0 open. No readiness check row or
+verdict changes.
+
 ### Verdict of the independent review
 
 **READY WITH CONDITIONS** for the bundle as it stands after review round 3, including every
