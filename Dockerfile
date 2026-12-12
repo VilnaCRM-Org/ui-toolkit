@@ -21,7 +21,7 @@ RUN apk add --no-cache \
       make=4.4.1-r3 \
       musl-utils=1.2.5-r13 \
       musl=1.2.5-r13 \
-      nodejs=22.23.5-r0 \
+      nodejs=22.24.0-r0 \
       npm=11.6.4-r0 \
       procps-ng=4.0.4-r3 \
       python3=3.12.16-r0 \
