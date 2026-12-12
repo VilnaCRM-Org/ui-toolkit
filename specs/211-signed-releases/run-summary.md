@@ -35,9 +35,12 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
   and 8 MINOR findings, all 12 fixed, R-E20-9 kept as an accepted residual risk; verdict READY
   WITH CONDITIONS for the current bundle (readiness.md, "Review round 3"). A fourth round
   addressed five findings of the automated review of PR #212 (1 MAJOR, 4 MINOR; four fixed, and
-  the kebab-case rename of the new Bats files not adopted because the suite uses underscores): the
-  unserved `nodejs` pin in `Dockerfile`, the split recovery guidance around the tag push, the verifier's vendor dependencies and the
-  install of the verified tarball (readiness.md, "Review round 4").
+  the kebab-case rename of the new Bats files not adopted because the suite uses underscores):
+  the unserved `nodejs` pin in `Dockerfile`, the split recovery guidance around the tag push,
+  the verifier's vendor dependencies and the install of the verified tarball (readiness.md,
+  "Review round 4"). A fifth round fixed two MINOR findings on those changes: the digest is
+  checked on the archive before install and the verified local file is installed without a
+  second fetch, and a published release is never amended (readiness.md, "Review round 5").
 
 ## Assumptions recorded
 
@@ -218,6 +221,6 @@ the OS scan flagged), so the CI images build and scan clean. Base image digests 
 - `research.md`: `dbeb4fccee484d23abedf6d6b6fc0d012c583406a4d10b37f6b90700b90fac8a`
 - `brief.md`: `1237f7e40cb5cb6c1e453260c7af4a980f74278c67894206ce47ee12452707c3`
 - `prd.md`: `079603b597da02dc2f96d33f76a9187dfb5448763f52cd374bea1ad9d4dccb92`
-- `architecture.md`: `77420f32dab1ae72c42e38758890b5239aeaf458136298dcba0b39e6d2138893`
-- `epics-stories.md`: `3f664bf51ca15bbe1d7146ca8cae22d4b70b6ccdce4d5162cbb08bc92ff9f87e`
-- `readiness.md`: `4a6fe6d6e05d9ac3c853f7b1e8c14e851f47afcee6bdea0c25be99b6e2fbe832`
+- `architecture.md`: `6dd8c2ebf8befb59b4eb883cf307c8541ef9b049efacbea64d2424042a68993f`
+- `epics-stories.md`: `ff7dfdb18fddd2a45c807a2a8a7173d9dc62db8fa748b5d36f5b666d35e47be7`
+- `readiness.md`: `a0166ca4638599205d072e6895fb24d137f6132480364714e66e8324e644692b`

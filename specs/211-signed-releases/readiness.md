@@ -249,12 +249,28 @@ package index before any change.
   verified local file, or the installed package is compared with the verified digest; the
   tampered-tarball acceptance criterion is kept.
 
-Counts for round 4: 0 BLOCKING, 1 MAJOR, 4 MINOR; 4 fixed, 1 not adopted (RR4-2), 0 open. No readiness check row or
+Counts for round 4: 0 BLOCKING, 1 MAJOR, 4 MINOR; 4 fixed, 1 not adopted (RR4-2), 0 open. No
+readiness check row or verdict changes.
+
+### Review round 5 (automated review of the round 4 changes, two findings)
+
+- RR5-1 (MINOR, valid): the round 4 fallback compared a hash of the installed package with the
+  verified digest, but the digest covers the `.tgz` bytes, not the extracted files. Fixed: the
+  check runs on the archive before install, and when the URL pin stays in `package.json` CI
+  points the dependency at the verified local file in an uncommitted working copy. An
+  independent check showed `bun add --no-save` unusable here (bun 1.3.5 stops with a dependency
+  loop; bun 1.4.4 still fetches the URL), so the plan does not name it.
+- RR5-2 (MINOR, valid): the round 4 recovery text let a maintainer attach assets with
+  `gh release create` when a release already existed, which that command cannot do, and an
+  immutable release takes no more assets. Fixed: a hand-made release only when no published
+  release exists for the tag (a leftover draft is deleted first); otherwise cut a new version.
+
+Counts for round 5: 0 BLOCKING, 0 MAJOR, 2 MINOR; 2 fixed, 0 open. No readiness check row or
 verdict changes.
 
 ### Verdict of the independent review
 
-**READY WITH CONDITIONS** for the bundle as it stands after review round 3, including every
+**READY WITH CONDITIONS** for the bundle as it stands after review round 5, including every
 review round 2 change (three-job split, `SIGN_DRY_RUN` and `VERIFY_DRY_RUN`, tag-parent and
 re-pack provenance checks, T20.1.9 parts A and B). No blocking finding is open. Conditions:
 

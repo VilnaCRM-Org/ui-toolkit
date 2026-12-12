@@ -234,9 +234,12 @@ consumers
   which reuses the `build` and `sign` artifacts of the same run and the same `github.sha`. That
   is safe only while `main` still holds the release commit, the tag points at it, and no release
   exists for the tag: the commit and tag pushes then change nothing, `make verify-release`
-  re-checks the tarball, and `gh release create` runs once. If `main` moved on, or a release
-  already exists, do not re-run; a maintainer attaches the six verified assets to the tag by
-  hand with the same single `gh release create` call, or cuts a new version.
+  re-checks the tarball, and `gh release create` runs once. If `main` moved on but no release
+  exists for the tag, do not re-run; a maintainer creates the release by hand with the six
+  verified assets in the same single `gh release create` call, after deleting any draft release
+  a failed upload left for the tag (drafts are not immutable). If a published release already
+  exists for the tag, it is immutable and cannot take more assets (`gh release upload` fails),
+  so cut a new version.
 - Immutable release with a bad signature already published (found only after publication):
   cut a new version; do not edit.
 - Non-releasable push (`skipped` is not `false`): `build` packs nothing and `sign` and

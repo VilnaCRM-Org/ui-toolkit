@@ -212,9 +212,15 @@ chain is checked end to end.
 - website: `make verify-ui-toolkit-signature`, wired into `lint-ui-toolkit` and CI; committed
   `config/ui-toolkit-cosign.pub`; negative CI case with a tampered fixture. The install step
   uses the exact tarball that passed the digest and attestation check: `bun add` of the
-  verified local file, not a second fetch of the URL. If the URL pin stays in `package.json`,
-  the flow instead repacks or hashes the installed package and compares it with the verified
-  digest. Either way a tampered tarball fails at install time.
+  verified local file, not a second fetch of the URL. The digest covers the `.tgz` bytes, not
+  the extracted files, so the check runs on the archive before it is installed; hashing the
+  installed package cannot stand in for it. If the URL pin stays in `package.json`, CI points
+  the dependency at the verified local file in an uncommitted working copy before install, so
+  the URL is not fetched again; the committed pin and lockfile stay unchanged, and the
+  frozen-lockfile check runs before that swap. `bun add --no-save` is not used: on bun 1.3.5 it
+  stops with a dependency loop against the URL pin, and on bun 1.4.4 it still fetches the URL.
+  The consumer epic tests the step on the bun version each consumer pins. A tampered tarball
+  fails before install.
 - crm: the same, using its `scripts/ci/` layout and issue #250 digest file. crm is already on
   React 19 and MUI 9 and on v0.8.0, so no peer blocker applies.
 - Ordering in both consumers: v0.5.0 and v0.8.0 are unsigned, so the PR that adds the enforcing
