@@ -175,3 +175,9 @@ step_code() {
   run bash "$PROJECT_ROOT/scripts/ci/check-release-version.sh" "$PROJECT_ROOT"
   [ "$status" -eq 0 ]
 }
+
+@test "release job reads the App key from the main-only org-deploy-app environment (#370)" {
+  workflow_code | grep -qE '^[0-9]+:    environment: org-deploy-app$'
+  workflow_code | grep -qF 'secrets of the org-deploy-app environment'
+  ! workflow_code | grep -qF 'They are organisation secrets'
+}
