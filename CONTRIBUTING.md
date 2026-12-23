@@ -619,6 +619,44 @@ else
 fi
 ```
 
+### Release signing
+
+A signed release carries a cosign signature with the organisation key, a keyless one and a build
+provenance; [ADR 0008](docs/adr/0008-sign-releases-with-the-organisation-key-and-keylessly.md) says
+why. `scripts/ci/release-signing-policy.sh` holds the signer identity, the asset names and the
+cosign pin. [CONSUMING.md](CONSUMING.md#verifying-a-signed-release) is the consumer side.
+
+| Target                      | Purpose                                                           |
+| --------------------------- | ----------------------------------------------------------------- |
+| `make sign-release`         | Signs the tarball in `RELEASE_DIR` both ways; for the release job |
+| `make verify-release`       | Verifies the tarball in `RELEASE_DIR` with `config/cosign.pub`    |
+| `make test-release-signing` | Rehearses both with a throwaway key; every pull request runs it   |
+
+- The private key is a secret of the `publish` environment, which only `main` may use. Nobody needs
+  it on a machine. `make sign-release` fails before it signs when the key or its password is empty,
+  or when the key does not belong to `config/cosign.pub`.
+- `SIGN_DRY_RUN` and `VERIFY_DRY_RUN` skip the keyless parts. The release workflow refuses them.
+- To rotate the key, replace the two secrets and `config/cosign.pub` in one step, then replace the
+  copy in `crm` and `website` in the pull request that pins the first release with the new key.
+- A published release is immutable. When its signature is wrong, cut a new version.
+
+### Shared bump rule
+
+`make lint-renovate-preset` fails when `.github/renovate/ui-toolkit-consumer.json` could merge by
+itself, offer an unsigned or prerelease version, or touch another dependency.
+`make validate-renovate-preset` validates it with the pinned Renovate image (Docker, on the host);
+the `renovate preset` workflow runs it when the preset changes.
+
+### Never a deployable service
+
+This repository is a library. The platform (`bootstrap-infrastructure`) deploys a repository that is
+in its tenant catalog and holds `deploy/chart/release.yaml`. `make lint-not-deployable` fails when
+this repository gains a `deploy/` directory, a chart file, a call of a platform service workflow, a
+`packages: write` permission, a `ghcr.io` image of its own or an image push, or when Storybook
+leaves GitHub Pages.
+The other half, a repository without a chart is never discovered, belongs to the tests of
+`bootstrap-infrastructure`.
+
 ### Architecture decision records
 
 Load-bearing decisions — a runtime, a gate, a release channel, a licence, a public contract —

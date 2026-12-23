@@ -104,3 +104,31 @@ peer_dependencies() {
 @test "README points consumers at CONSUMING.md" {
   grep -qF '[CONSUMING.md](CONSUMING.md)' "$README"
 }
+
+@test "CONSUMING.md documents the signature contract that the scripts enforce" {
+  local consuming="$PROJECT_ROOT/CONSUMING.md" suffix
+  # shellcheck source=/dev/null
+  . "$PROJECT_ROOT/scripts/ci/release-signing-policy.sh"
+  grep -qxF "\`$RELEASE_SIGNER_IDENTITY\`" "$consuming"
+  grep -qF "$RELEASE_SIGNER_ISSUER" "$consuming"
+  for suffix in "$KEY_BUNDLE_SUFFIX" "$KEYLESS_BUNDLE_SUFFIX" "$PROVENANCE_BUNDLE_SUFFIX"; do
+    grep -qF "<tarball>$suffix" "$consuming"
+  done
+  grep -qF 'uses: VilnaCRM-Org/ui-toolkit/.github/actions/verify-release@<commit-sha>' "$consuming"
+  grep -qF 'github>VilnaCRM-Org/ui-toolkit//.github/renovate/ui-toolkit-consumer' "$consuming"
+}
+
+@test "every rejection that CONSUMING.md explains is a message of the scripts" {
+  local message
+  for message in 'is not signed: the bundle' 'key mismatch with' 'identity mismatch' 'version mismatch' \
+    'the tarball is not the one that was signed' 'Sigstore is not reachable' \
+    'does not list the files of the signed'; do
+    grep -qF "| \`$message" "$PROJECT_ROOT/CONSUMING.md"
+    grep -qF "$message" "$PROJECT_ROOT"/scripts/ci/verify-{release-signatures,consumer-release}.sh
+  done
+}
+
+@test "CONTRIBUTING.md has the section that the not-deployable check names" {
+  grep -qF "'Never a deployable service' in CONTRIBUTING.md" "$PROJECT_ROOT/scripts/ci/check-not-deployable.sh"
+  grep -qxF '### Never a deployable service' "$PROJECT_ROOT/CONTRIBUTING.md"
+}

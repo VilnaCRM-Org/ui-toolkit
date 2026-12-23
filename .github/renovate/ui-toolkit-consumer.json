@@ -1,0 +1,44 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Opens one bump pull request for the @vilnacrm/ui-toolkit release tarball. Extended by crm and website, see CONSUMING.md.",
+  "enabledManagers": ["custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The release URL in package.json, and the copy of it in the lockfile gate of crm.",
+      "managerFilePatterns": [
+        "/^package\\.json$/",
+        "/^scripts/ci/check-lockfile-registries\\.sh$/"
+      ],
+      "matchStrings": [
+        "https://github\\.com/VilnaCRM-Org/ui-toolkit/releases/download/v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)/vilnacrm-ui-toolkit-[0-9]+\\.[0-9]+\\.[0-9]+\\.tgz"
+      ],
+      "autoReplaceStringTemplate": "https://github.com/VilnaCRM-Org/ui-toolkit/releases/download/v{{{newValue}}}/vilnacrm-ui-toolkit-{{{newValue}}}.tgz",
+      "depNameTemplate": "@vilnacrm/ui-toolkit",
+      "packageNameTemplate": "VilnaCRM-Org/ui-toolkit",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "v0.8.0 and older are not signed. The 14-day age rule is for third-party packages.",
+      "matchPackageNames": ["VilnaCRM-Org/ui-toolkit"],
+      "allowedVersions": ">0.8.0",
+      "minimumReleaseAge": null
+    }
+  ],
+  "automerge": false,
+  "platformAutomerge": false,
+  "ignoreUnstable": true,
+  "separateMajorMinor": false,
+  "branchTopic": "ui-toolkit",
+  "labels": ["dependencies", "ui-toolkit"],
+  "semanticCommits": "disabled",
+  "commitMessageAction": "bump",
+  "commitMessageTopic": "{{depName}}",
+  "commitMessageExtra": "to v{{newVersion}}",
+  "dependencyDashboard": { "enabled": false },
+  "vulnerabilityAlerts": { "enabled": false }
+}

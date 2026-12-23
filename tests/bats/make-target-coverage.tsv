@@ -67,3 +67,9 @@ scan-image-playwright	bats	tests/bats/dependency_cve_gate.bats	Validated as the 
 scan-image-rca	bats	tests/bats/dependency_cve_gate.bats	Validated as the build-save-scan flow over Dockerfile.rca gating on OS packages.
 report-dependency-audit	bats	tests/bats/dependency_cve_gate.bats	Validated for the clean, first-report, unchanged, and changed advisory-set branches of the tracking issue.
 lint-licenses	bats	tests/bats/license_compliance_gate.bats	Validated for the missing-container failure, the in-container licence scan and host-side package secret scan, the verify and workflow registration, and fixture tarballs the checker must pass and reject.
+sign-release	bats	tests/bats/release_signing.bats	Validated with a stubbed cosign for both signatures, a missing or wrong key, and the refused dry run.
+verify-release	bats	tests/bats/release_signing.bats	Validated with a stubbed cosign for every bundle, the exact identity, and each rejection message.
+test-release-signing	bats	tests/bats/release_signing.bats	Validated as the throwaway-key rehearsal that the release signing workflow runs with the pinned cosign.
+lint-not-deployable	bats	tests/bats/not_deployable.bats	Validated on the real tree and on a copy with each forbidden file, workflow call and push.
+lint-renovate-preset	bats	tests/bats/renovate_preset.bats	Validated on the real preset and on copies that automerge, offer unstable or unsigned versions, or hold a credential.
+validate-renovate-preset	bats	tests/bats/renovate_preset.bats	Validated as the digest-pinned Renovate config validator, run by its own workflow.

@@ -1,0 +1,35 @@
+name: Verify the pinned ui-toolkit release
+description: >-
+  Fails when the @vilnacrm/ui-toolkit release that package.json pins is not signed by the ui-toolkit
+  release workflow and by the organisation key, or when the committed digests are not those of the
+  signed tarball. Needs no token and no permission.
+
+inputs:
+  public-key:
+    description: The organisation cosign public key, committed in the calling repository.
+    required: true
+  manifest:
+    description: The package.json that pins the release.
+    default: package.json
+  checksums:
+    description: The committed digests of the build files.
+    default: config/ui-toolkit-checksums.json
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned cosign
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/ci/install-cosign.sh" "$RUNNER_TEMP/ui-toolkit-verify"
+
+    - name: Verify the release
+      shell: bash
+      env:
+        MANIFEST: ${{ inputs.manifest }}
+        PUBLIC_KEY: ${{ inputs.public-key }}
+        CHECKSUMS: ${{ inputs.checksums }}
+      run: |
+        set -euo pipefail
+        PATH="$RUNNER_TEMP/ui-toolkit-verify:$PATH" \
+          bash "$GITHUB_ACTION_PATH/../../../scripts/ci/verify-consumer-release.sh" \
+          "$MANIFEST" "$PUBLIC_KEY" "$CHECKSUMS"

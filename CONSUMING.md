@@ -39,10 +39,8 @@ install it for the toolkit's sake.
 | `i18next`                           | `>=23.0.0 <27.0.0` |
 | `react-i18next`                     | `>=14.0.0 <18.0.0` |
 
-`website` already satisfies all of these. `crm` is on React 18.3 and MUI 7, so its install will
-report peer mismatches until its React 19 / MUI 9 upgrade lands. If you are working in `crm` and
-that upgrade has not happened, stop and report the mismatch instead of forcing the install — the
-components use MUI 9 APIs and will fail at runtime under MUI 7.
+`website` and `crm` satisfy all of these. When an install reports a peer mismatch, stop and report
+it instead of forcing the install: the components use MUI 9 APIs and fail at runtime under MUI 7.
 
 ## Wiring the dependency
 
@@ -66,10 +64,12 @@ Set `VERSION` by hand instead to pin an older release.
 
 That writes the full URL into `dependencies` and `bun.lock`. Commit both files together.
 
-`bun.lock` stores no integrity hash for a tarball URL, so the lockfile alone does not make the pin
-tamper-evident. Releases are immutable, and the releases API reports a server-computed `digest`
-for every asset. `release provenance` re-packs each release from its tag, attests the tarball and
-fails when the published asset's digest differs. Verify in the consumer's CI:
+Older bun versions store no integrity hash for a tarball URL in `bun.lock`, and a stored hash only
+proves that the bytes did not change since the first install, not who built them. A signed release
+answers that: see [Verifying a signed release](#verifying-a-signed-release). `v0.8.0` and older are
+not signed. For them, releases are immutable, the releases API reports a server-computed `digest`
+for every asset, and `release provenance` re-packs each release from its tag and fails when the
+published digest differs. Verify such a release by hand:
 
 ```bash
 curl -fsSLO "$BASE/v$VERSION/vilnacrm-ui-toolkit-$VERSION.tgz"
@@ -135,6 +135,78 @@ make test-unit
 A clean `--frozen-lockfile` install proves the URL resolves; the checksum step above proves the
 asset is the one that was pinned. The type-check proves the bundled declarations resolve. If the
 repository names these targets differently, use its own type-check and unit-test targets.
+
+## Verifying a signed release
+
+A signed release carries six assets: the tarball, its `.sha256`, `cosign.pub` and three bundles.
+
+| Bundle                               | Proves                                             |
+| ------------------------------------ | -------------------------------------------------- |
+| `<tarball>.key.sigstore.json`        | The organisation key signed these bytes            |
+| `<tarball>.keyless.sigstore.json`    | The release workflow signed them (logged in Rekor) |
+| `<tarball>.provenance.sigstore.json` | The commit and run that built them (SLSA)          |
+
+The signer must be exactly this identity, issued by `https://token.actions.githubusercontent.com`:
+
+`https://github.com/VilnaCRM-Org/ui-toolkit/.github/workflows/autorelease.yml@refs/heads/main`
+
+In the consumer's CI, call the action of this repository after the checkout. Pin the commit of a
+release and name the release in the comment. It needs no token and no permission:
+
+```yaml
+- name: Verify the signature of the pinned ui-toolkit release
+  uses: VilnaCRM-Org/ui-toolkit/.github/actions/verify-release@<commit-sha> # v<version>
+  with:
+    public-key: config/ui-toolkit-cosign.pub
+```
+
+- `public-key` is a copy of [config/cosign.pub](config/cosign.pub), committed in the consumer after
+  a review. Never use the `cosign.pub` of the release: whoever could swap the tarball could swap it.
+- `manifest` (`package.json`) must pin one stable release URL of this repository.
+- `checksums` (`config/ui-toolkit-checksums.json`) must list exactly `package.json` and the build
+  files of the signed tarball. The consumer's `make lint-ui-toolkit` compares the installed files
+  with the same list, so the two checks together prove that the installed files are the signed ones.
+
+The step fails closed. The message says what is wrong:
+
+| Message                                           | Meaning                                   |
+| ------------------------------------------------- | ----------------------------------------- |
+| `is not signed: the bundle … is missing`          | Unsigned release, or a lost asset         |
+| `key mismatch with`                               | Signed by another or a rotated key        |
+| `identity mismatch`                               | Signed by another workflow or repository  |
+| `version mismatch`                                | An old signed tarball under a new version |
+| `the tarball is not the one that was signed`      | The bytes changed after the signing       |
+| `Sigstore is not reachable`                       | No verdict: run it again, do not skip it  |
+| `does not list the files of the signed … tarball` | Run `make update-ui-toolkit`              |
+
+The key signature verifies offline. The other two need the Sigstore trust root
+(`tuf-repo-cdn.sigstore.dev`), or a local copy of it in `COSIGN_TRUSTED_ROOT`. To verify without the
+action, copy `scripts/ci/verify-release-signatures.sh` and `scripts/ci/release-signing-policy.sh`
+into the consumer: copy, review, commit, and never fetch them at install time.
+
+## Automated bumps
+
+[.github/renovate/ui-toolkit-consumer.json](.github/renovate/ui-toolkit-consumer.json) is the shared
+Renovate rule. It opens one pull request per stable release after `v0.8.0`, never merges it, and
+touches no other dependency, so Dependabot keeps the rest. The consumer extends it, adds its own
+commit prefix and refreshes the lockfile and the digests in the same commit:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>VilnaCRM-Org/ui-toolkit//.github/renovate/ui-toolkit-consumer"],
+  "commitMessagePrefix": "chore(#<issue>):",
+  "postUpgradeTasks": {
+    "commands": ["bash scripts/ci/refresh-ui-toolkit-bump.sh"],
+    "fileFilters": ["bun.lock", "config/ui-toolkit-checksums.json"],
+    "executionMode": "branch"
+  }
+}
+```
+
+The script runs `bun install --ignore-scripts` and the digest refresh. Only a self-hosted Renovate runs
+`postUpgradeTasks`, and only the commands its own configuration allows. Without it, a person runs
+`bun install` and `make update-ui-toolkit` on the bump branch.
 
 ## Moving to a later release
 
