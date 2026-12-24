@@ -66,12 +66,12 @@ report 'names a ui-toolkit image or chart in the registry' \
   'ghcr\.io/(vilnacrm-org|\$\{\{[^}]*\}\})/(charts/)?ui-toolkit|ghcr\.io/\$\{\{[[:space:]]*github\.repository' \
   "${published_by[@]}"
 report 'pushes an image or chart' \
-  'docker(_compose)?[)}]? (compose |image )?push|helm push|--push([^-]|$)|push:[[:space:]]*["'\'']?true|docker/login-action' "${published_by[@]}"
+  'docker([-_]compose)?[)}]? (compose |image )?push|helm push|--push([^-]|$)|push:[[:space:]]*["'\'']?true|docker/login-action' "${published_by[@]}"
 report 'uploads to a host, and Storybook is only on GitHub Pages' \
   '(^|[^[:alnum:]])(aws s3|gsutil|gcloud storage|netlify|vercel|wrangler|rclone|rsync)([^[:alnum:]]|$)' "${published_by[@]}"
 
 pages=''
-[ ! -f "$storybook" ] || pages="$(matches 'uses:[[:space:]]*actions/deploy-pages@' "$storybook")"
+[ ! -f "$storybook" ] || pages="$(matches 'uses["'\'']?:[[:space:]]*["'\'']?actions/deploy-pages@' "$storybook")"
 [ -n "$pages" ] || finding ".github/workflows/storybook-deploy.yml does not publish through actions/deploy-pages"
 
 if [ "$findings" -ne 0 ]; then

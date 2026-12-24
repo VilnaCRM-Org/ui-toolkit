@@ -66,6 +66,12 @@ if ! jq -e --arg version "$version" --arg url "$spec" \
   signing_error "$checksums is not for v$version, refresh it with 'make update-ui-toolkit'"
 fi
 
+# A line break inside a value could make one entry look like two rows of the list below.
+jq -e '.artifacts | type == "array" and all(.[];
+  (.sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z"))
+  and (.path | type == "string" and (test("[\\r\\n]") | not)))' "$checksums" > /dev/null \
+  || signing_error "$checksums has an entry without a sha256 digest and a path of one line"
+
 tar -xzof "$tarball" -C "$work/tree"
 # Both lists are "<sha256>  <path>", sorted, so a changed, missing or extra file differs.
 (cd "$work/tree/package" && find build package.json -type f -exec sha256sum {} +) | LC_ALL=C sort > "$work/signed"

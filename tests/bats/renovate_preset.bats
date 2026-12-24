@@ -13,9 +13,11 @@ rejects() {
 }
 
 @test "make lint-renovate-preset passes on the preset and is part of make lint" {
-  run make -s -C "$PROJECT_ROOT" lint-renovate-preset
+  run make -s -C "$PROJECT_ROOT" lint-renovate-preset RUN_BUN=
   [ "$status" -eq 0 ]
   grep -qE '^lint:.* lint-renovate-preset( |$)' "$PROJECT_ROOT/Makefile"
+  # jq is in the image, not a documented requirement of the host.
+  make -n -C "$PROJECT_ROOT" lint-renovate-preset | grep -qF 'docker compose run --rm bun bash scripts/ci/check-renovate-preset.sh'
   grep -qF 'run: make lint-renovate-preset' "$PROJECT_ROOT/.github/workflows/static-testing.yml"
 }
 

@@ -82,7 +82,7 @@ add_workflow() { printf '%s\n' "$1" > "$TREE/.github/workflows/extra.yml"; }
 @test "an image push fails in a workflow and in a script, whatever the image is called" {
   local push
   for push in 'docker push "$IMAGE"' 'docker buildx build --push .' 'helm push chart.tgz "$REGISTRY"' \
-    '$(DOCKER) push $(IMAGE)' '$(DOCKER_COMPOSE) push' 'docker compose push'; do
+    '$(DOCKER) push $(IMAGE)' '$(DOCKER_COMPOSE) push' 'docker compose push' 'docker-compose push "$IMAGE"'; do
     printf '%s\n' "$push" > "$TREE/scripts/push.sh"
     rejects 'scripts/push.sh:1 pushes an image or chart'
   done
@@ -101,6 +101,15 @@ add_workflow() { printf '%s\n' "$1" > "$TREE/.github/workflows/extra.yml"; }
   rejects 'src/Chart.yaml is a chart file'
   ln -s /nowhere "$TREE/deploy"
   rejects 'deploy/ exists'
+}
+
+@test "a quoted Pages action still counts as GitHub Pages" {
+  local workflow="$TREE/.github/workflows/storybook-deploy.yml"
+  sed -E "s#uses: (actions/deploy-pages@[^ ]+)#'uses': '\1'#" "$workflow" > "$BATS_TEST_TMPDIR/changed.yml"
+  grep -qF "'uses': 'actions/deploy-pages@" "$BATS_TEST_TMPDIR/changed.yml"
+  cp "$BATS_TEST_TMPDIR/changed.yml" "$workflow"
+  check
+  [ "$status" -eq 0 ]
 }
 
 @test "a Storybook deploy that leaves GitHub Pages fails" {

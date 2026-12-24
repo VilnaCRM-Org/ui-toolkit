@@ -380,6 +380,17 @@ verify_consumer_with() {
   verify_consumer_with '.artifacts += [{path:"build/extra.mjs",sha256:"00"}]'
 }
 
+@test "a consumer cannot hide one digest entry inside another" {
+  consumer
+  # Both lists print the same rows, so only the shape of the entries shows it.
+  verify_consumer_with '.artifacts |= ([{path:.[1].path, sha256:"\(.[0].sha256)  \(.[0].path)\n\(.[1].sha256)"}] + .[2:])'
+  assert_output_contains 'an entry without a sha256 digest and a path of one line'
+  verify_consumer_with '.artifacts |= ([{sha256:.[0].sha256, path:"\(.[0].path)\n\(.[1].sha256)  \(.[1].path)"}] + .[2:])'
+  assert_output_contains 'an entry without a sha256 digest and a path of one line'
+  verify_consumer_with '.artifacts[0].sha256 += "\n"'
+  assert_output_contains 'an entry without a sha256 digest and a path of one line'
+}
+
 @test "a consumer fails when the digests are for another version, URL or algorithm" {
   consumer
   verify_consumer_with '.version = "9.9.8"'

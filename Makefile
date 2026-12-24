@@ -195,8 +195,8 @@ lint-ci-paths: ## Verify every repo path referenced by the Makefile and CI workf
 lint-not-deployable: ## Fail when the library gains a chart, a platform workflow call or an image push, or Storybook leaves GitHub Pages.
 	bash scripts/ci/check-not-deployable.sh .
 
-lint-renovate-preset: ## Fail when the shared bump preset could automerge or offer an unsigned or prerelease version.
-	bash scripts/ci/check-renovate-preset.sh $(RENOVATE_PRESET)
+lint-renovate-preset: ## Fail when the shared bump preset could automerge or offer an unsigned or prerelease version, inside the docker container.
+	$(RUN_BUN) bash scripts/ci/check-renovate-preset.sh $(RENOVATE_PRESET)
 
 validate-renovate-preset: ## Validate the shared bump preset with the pinned Renovate image (host-only, Docker).
 	$(DOCKER) run --rm -v "$(CURDIR)/$(RENOVATE_PRESET):/preset/preset.json:ro" $(RENOVATE_IMAGE) \
