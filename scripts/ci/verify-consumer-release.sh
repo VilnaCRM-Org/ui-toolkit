@@ -61,6 +61,8 @@ done
 
 bash "$here/verify-release-signatures.sh" "$work/dist" "$public_key"
 
+# jq -e reports only the last document, so a second one could hide the first.
+jq -e -s 'length == 1' "$checksums" > /dev/null || signing_error "$checksums is not one JSON document"
 if ! jq -e --arg version "$version" --arg url "$spec" \
   '.algorithm == "sha256" and .version == $version and .tarballUrl == $url' "$checksums" > /dev/null; then
   signing_error "$checksums is not for v$version, refresh it with 'make update-ui-toolkit'"

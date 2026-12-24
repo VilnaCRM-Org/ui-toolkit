@@ -56,6 +56,8 @@ rejects() {
 @test "the preset holds no credential, and a broken file fails" {
   rejects '.hostRules = [{"matchHost":"x"}]'
   rejects '.packageRules[0].npmToken = "x"'
+  rejects '(.automerge = true), .'
+  assert_output_contains 'is not one JSON object'
   printf 'not json' > "$BATS_TEST_TMPDIR/broken.json"
   run bash "$PROJECT_ROOT/scripts/ci/check-renovate-preset.sh" "$BATS_TEST_TMPDIR/broken.json"
   [ "$status" -ne 0 ]

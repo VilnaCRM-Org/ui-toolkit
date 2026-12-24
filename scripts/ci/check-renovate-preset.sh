@@ -15,8 +15,8 @@ require() {
   fi
 }
 
-jq -e 'type == "object"' "$preset" > /dev/null || {
-  echo "::error::$preset is not a JSON object" >&2
+jq -e -s 'length == 1 and (.[0] | type == "object")' "$preset" > /dev/null || {
+  echo "::error::$preset is not one JSON object" >&2
   exit 1
 }
 

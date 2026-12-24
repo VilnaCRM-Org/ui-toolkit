@@ -387,6 +387,8 @@ verify_consumer_with() {
   assert_output_contains 'an entry without a sha256 digest and a path of one line'
   verify_consumer_with '.artifacts |= ([{sha256:.[0].sha256, path:"\(.[0].path)\n\(.[1].sha256)  \(.[1].path)"}] + .[2:])'
   assert_output_contains 'an entry without a sha256 digest and a path of one line'
+  verify_consumer_with '(.artifacts |= [.[0] | .sha256 += "\n"]), (.artifacts |= .[1:])'
+  assert_output_contains 'is not one JSON document'
   verify_consumer_with '.artifacts[0].sha256 += "\n"'
   assert_output_contains 'an entry without a sha256 digest and a path of one line'
 }
