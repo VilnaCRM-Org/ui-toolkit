@@ -46,6 +46,13 @@ PACKAGE_DIR = dist
 PACKAGE_VERIFIER = scripts/ci/verify-package-tarball.sh
 LICENSE_CHECKER = scripts/ci/check-licenses.ts
 
+# Release signing (S20.1). cosign runs on the host: scripts/ci/install-cosign.sh installs the pin.
+RELEASE_DIR ?= $(PACKAGE_DIR)
+
+# Shared Renovate preset for crm and website (S20.3).
+RENOVATE_IMAGE = renovate/renovate:45.23.2@sha256:160dba96ab1334b6834bdcb33bea918178b358633d8e127a1aa03c3872640a80
+RENOVATE_PRESET = .github/renovate/ui-toolkit-consumer.json
+
 # Aggregate gate sets: the local definition of the merge bar. `ci` is the fast
 # pre-push set, `verify` is everything a merge requires. The pull-request workflows
 # invoke these same gate targets directly rather than calling ci/verify, so
@@ -54,7 +61,7 @@ LICENSE_CHECKER = scripts/ci/check-licenses.ts
 CI_GATES = lint build test-unit test-integration test-bats
 VERIFY_EXTRA_GATES = test-mutation test-e2e test-visual test-storybook test-memory-leak lighthouse-desktop lighthouse-mobile \
 	lint-secrets scan-secrets-history lint-vulns scan-image-bun scan-image-playwright scan-image-rca test-a11y \
-	package lint-licenses
+	package lint-licenses test-release-signing validate-renovate-preset
 VERIFY_GATES = $(CI_GATES) $(VERIFY_EXTRA_GATES)
 GATE_SET_NAME = gates
 GATE_SET =
@@ -73,7 +80,8 @@ MAKE_GATE = $(MAKE) --no-print-directory
 	lint-dep-ranges lint-peer-ranges lint-unused-deps lint-i18n-keys lint-release-version lint-deps lint-metrics lint-metrics-run lint-ci-paths \
 	test-mutation-shard copy-mutation-report stage-mutation-reports merge-mutation-reports \
 	ci verify run-gates lint-secrets scan-secrets-history \
-	lint-vulns scan-image-bun scan-image-playwright scan-image-rca report-dependency-audit lint-licenses
+	lint-vulns scan-image-bun scan-image-playwright scan-image-rca report-dependency-audit lint-licenses \
+	sign-release verify-release test-release-signing lint-not-deployable lint-renovate-preset validate-renovate-preset
 
 PLAYWRIGHT_TEST_ARGS =
 PLAYWRIGHT_RUN_FLAGS =
@@ -133,7 +141,7 @@ run-gates: ## Run each target in GATE_SET in order, then print a gate summary (u
 build: ## Build the project inside the docker container.
 	$(RUN_BUN) node ./build.config.mjs
 
-lint: lint-next lint-tsc lint-md format-check lint-dep-ranges lint-peer-ranges lint-unused-deps lint-i18n-keys lint-test-structure lint-release-version lint-deps lint-metrics lint-ci-paths ## Run all linters inside the docker container.
+lint: lint-next lint-tsc lint-md format-check lint-dep-ranges lint-peer-ranges lint-unused-deps lint-i18n-keys lint-test-structure lint-release-version lint-deps lint-metrics lint-ci-paths lint-not-deployable lint-renovate-preset ## Run all linters inside the docker container.
 
 lint-next: ## Run ESLint inside the docker container.
 	@$(RUN_BUN_SH) '\
@@ -183,6 +191,16 @@ lint-release-version: ## Verify package.json's version is at least as high as ev
 
 lint-ci-paths: ## Verify every repo path referenced by the Makefile and CI workflows exists.
 	$(BUN) scripts/ci/check-referenced-paths.ts
+
+lint-not-deployable: ## Fail when the library gains a chart, a platform workflow call or an image push, or Storybook leaves GitHub Pages.
+	bash scripts/ci/check-not-deployable.sh .
+
+lint-renovate-preset: ## Fail when the shared bump preset could automerge or offer an unsigned or prerelease version, inside the docker container.
+	$(RUN_BUN) bash scripts/ci/check-renovate-preset.sh $(RENOVATE_PRESET)
+
+validate-renovate-preset: ## Validate the shared bump preset with the pinned Renovate image (host-only, Docker).
+	$(DOCKER) run --rm -v "$(CURDIR)/$(RENOVATE_PRESET):/preset/preset.json:ro" $(RENOVATE_IMAGE) \
+		renovate-config-validator --strict --no-global /preset/preset.json
 
 lint-deps: ## Run dependency-cruiser graph-hygiene gate inside the docker container.
 	$(BUN_X) depcruise --config .dependency-cruiser.js src
@@ -285,6 +303,15 @@ lint-licenses: ## Fail the packed tarball on a disallowed or unattributed licenc
 	fi; \
 	$(EXEC_BUN) bun $(LICENSE_CHECKER) $(PACKAGE_DIR)
 	@GITLEAKS_IMAGE="$(GITLEAKS_IMAGE)" SECRETS_MODE=package SECRETS_PACKAGE_DIR="$(PACKAGE_DIR)" bash $(SECRETS_SCANNER)
+
+sign-release: ## Sign the tarball in RELEASE_DIR with the organisation key and keylessly (release workflow only; needs cosign).
+	@bash scripts/ci/sign-release-tarball.sh "$(RELEASE_DIR)"
+
+verify-release: ## Verify the tarball in RELEASE_DIR against its signature bundles and the committed public key (host-only; needs cosign).
+	@bash scripts/ci/verify-release-signatures.sh "$(RELEASE_DIR)"
+
+test-release-signing: ## Rehearse signing with a throwaway key and prove the verifier rejects bad tarballs (host-only, Linux x86_64).
+	@bash scripts/ci/rehearse-release-signing.sh
 
 test-e2e: PLAYWRIGHT_TEST_TARGET = ./tests/e2e
 test-e2e: ## Start Storybook and run e2e tests inside a Docker container.

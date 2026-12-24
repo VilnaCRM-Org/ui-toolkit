@@ -56,6 +56,12 @@ jobs:
       - name: Verify referenced Makefile and workflow paths exist
         run: make lint-ci-paths
 
+      - name: Verify the library is not deployable by the platform
+        run: make lint-not-deployable
+
+      - name: Verify the shared bump preset
+        run: make lint-renovate-preset
+
       # No workflow ran `make build` or `make package` before this step existed, so
       # the only thing that ever executed `build.config.mjs` was a release — and
       # releases were failing for unrelated reasons. A build-breaking change

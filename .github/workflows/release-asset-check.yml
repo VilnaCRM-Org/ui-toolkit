@@ -80,6 +80,29 @@ jobs:
 
           echo "Release $tag ships $expected."
 
+          # A tag whose release workflow signs must carry the signature assets too.
+          releaseWorkflow="$RUNNER_TEMP/release-workflow.txt"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$REPO/contents/$WORKFLOW?ref=$tag" > "$releaseWorkflow"
+          if ! grep -qE '^[^#]*make sign-release' "$releaseWorkflow"; then
+            echo "::notice::Release $tag predates the signed releases."
+            exit 0
+          fi
+
+          missing=()
+          for asset in "$expected.sha256" "$expected.keyless.sigstore.json" \
+            "$expected.key.sigstore.json" "$expected.provenance.sigstore.json" cosign.pub; do
+            jq -e --arg name "$asset" '.assets[] | select(.name == $name)' "$release" \
+              > /dev/null || missing+=("$asset")
+          done
+          if [[ "${#missing[@]}" -ne 0 ]]; then
+            echo "::error::Release $tag lacks ${missing[*]}, so consumers cannot verify it." \
+              "A published release is immutable: cut a new version."
+            exit 1
+          fi
+
+          echo "Release $tag ships its signature assets."
+
       - name: Assert the release workflow is not failing on main
         if: always()
         env:

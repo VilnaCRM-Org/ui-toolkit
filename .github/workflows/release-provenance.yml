@@ -47,6 +47,16 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: bash scripts/ci/verify-release-asset.sh "$RELEASE_TAG" dist
 
+      - name: Install the pinned cosign
+        run: bash scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign"
+
+      - name: Verify the signatures of the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: PATH="$RUNNER_TEMP/cosign:$PATH" bash scripts/ci/verify-published-release.sh "$RELEASE_TAG" dist
+
       - name: Stop docker build environment
         if: always()
         run: make down

@@ -653,10 +653,10 @@ make package
 
 The tarball lands in `dist/`, and the recipe fails if it does not carry the entry points that
 `package.json` promises. When a release is published, `release-provenance.yml` packs the tarball
-again from the release tag, attests it and replaces the asset with those bytes, so the signed
-build-provenance attestation names the tagged commit; releases up to `v0.4.0` were created by hand
-and have none. Check it before installing with
-`gh attestation verify vilnacrm-ui-toolkit-<version>.tgz --repo VilnaCRM-Org/ui-toolkit`.
+again from the release tag and fails when the published bytes or, on a signed release, its
+signatures and provenance do not match. `v0.8.0` and older are not signed; releases up to `v0.4.0`
+were created by hand and have no provenance either. Check a signed release with the action or the
+script in [Verifying a signed release](CONSUMING.md#verifying-a-signed-release).
 [CONSUMING.md](CONSUMING.md) is the consumer-side brief: how `crm` and `website` pin a release,
 verify it, and move to a later one.
 
