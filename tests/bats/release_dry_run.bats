@@ -9,6 +9,15 @@ workflow_code() {
   grep -vE '^[[:space:]]*#' "$1"
 }
 
+# The dry run rehearses the build job. `release signing` rehearses the signature, and nothing may
+# rehearse the push.
+build_job() {
+  workflow_code "$RELEASE" | awk '
+    /^  [a-z-]+:$/ { inside = ($1 == "build:") }
+    inside { print }
+  '
+}
+
 release_commands() {
   workflow_code "$1" |
     grep -oE '(^ *(run: )?|\$\()(make|bash|sh|node|bun|bunx|npx) [^)"]*' |
@@ -24,11 +33,11 @@ pull_request_branches() {
 }
 
 changelog_inputs() {
-  workflow_code "$1" | grep -E '^ +(uses: TriPSs/|output-file:|version-file:|git-push:)'
+  workflow_code "$1" | grep -E '^ +(uses: TriPSs/|output-file:|version-file:|git-push:|skip-git-pull:)'
 }
 
 @test "the dry run runs the release's commands in the release's order" {
-  run diff <(release_commands "$RELEASE") <(release_commands "$DRY_RUN")
+  run diff <(build_job | release_commands -) <(release_commands "$DRY_RUN")
   [ "$status" -eq 0 ]
   [ "$(release_commands "$DRY_RUN" | wc -l)" -ge 6 ]
 }
@@ -36,7 +45,7 @@ changelog_inputs() {
 @test "the dry run drives the same changelog action with the same inputs" {
   run diff <(changelog_inputs "$RELEASE") <(changelog_inputs "$DRY_RUN")
   [ "$status" -eq 0 ]
-  [ "$(changelog_inputs "$DRY_RUN" | wc -l)" -eq 4 ]
+  [ "$(changelog_inputs "$DRY_RUN" | wc -l)" -eq 5 ]
 }
 
 @test "the dry run cannot push, tag the remote or publish a release" {

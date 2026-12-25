@@ -15,15 +15,153 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Runs the package code, so it holds no secret and cannot write or sign.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    permissions:
+      contents: read
+
+    outputs:
+      skipped: ${{ steps.changelog.outputs.skipped }}
+      tag: ${{ steps.changelog.outputs.tag }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the release version cannot collide with an existing tag
+        run: bash scripts/ci/check-release-version.sh .
+
+      - name: Conventional Changelog Action
+        id: changelog
+        uses: TriPSs/conventional-changelog-action@469f0e5e35831fbd1962706f29f65daf0a5723f2 # v6.5.0
+        with:
+          github-token: ${{ github.token }}
+          output-file: 'CHANGELOG.md'
+          version-file: 'package.json'
+          git-push: false
+          skip-git-pull: true
+
+      - name: Start docker build environment
+        if: ${{ steps.changelog.outputs.skipped == 'false' }}
+        run: make start-bun
+
+      - name: Pack the publishable tarball
+        if: ${{ steps.changelog.outputs.skipped == 'false' }}
+        run: make package
+
+      - name: Fail the release on a licence, IP or secret finding in the tarball
+        if: ${{ steps.changelog.outputs.skipped == 'false' }}
+        run: make lint-licenses
+
+      - name: Collect the release commit, its tag, the checksum and the notes
+        if: ${{ steps.changelog.outputs.skipped == 'false' }}
+        env:
+          RELEASE_TAG: ${{ steps.changelog.outputs.tag }}
+          RELEASE_NOTES: ${{ steps.changelog.outputs.clean_changelog }}
+        run: |
+          set -euo pipefail
+
+          tarball="$(bash scripts/ci/write-release-checksum.sh dist)"
+
+          mkdir "$RUNNER_TEMP/release"
+          cp "$tarball" "$tarball.sha256" "$RUNNER_TEMP/release/"
+          printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release/notes.md"
+          git bundle create "$RUNNER_TEMP/release/release.bundle" \
+            "$GITHUB_SHA..refs/tags/$RELEASE_TAG"
+
+      - name: Hand the release over to the sign and publish jobs
+        if: ${{ steps.changelog.outputs.skipped == 'false' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stop docker build environment
+        if: ${{ always() && steps.changelog.outputs.skipped == 'false' }}
+        run: make down
+
+  # The only job with the signing key and an OIDC token. It runs no package code.
+  sign:
+    needs: build
+    if: ${{ needs.build.outputs.skipped == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # COSIGN_PRIVATE_KEY and COSIGN_PASSWORD live here (branch policy: main only).
+    environment: publish
+
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout the triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned cosign
+        run: bash scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign"
+
+      - name: Download the release
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: release
+
+      - name: Sign the tarball with the organisation key and keylessly
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: PATH="$RUNNER_TEMP/cosign:$PATH" make sign-release RELEASE_DIR=release
+
+      - name: Attest build provenance for the release tarball
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'release/*.tgz'
+
+      - name: Verify the signatures and collect them
+        env:
+          PROVENANCE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+
+          for tarball in release/*.tgz; do
+            cp "$PROVENANCE" "$tarball.provenance.sigstore.json"
+          done
+          PATH="$RUNNER_TEMP/cosign:$PATH" make verify-release RELEASE_DIR=release
+
+          mkdir signatures
+          cp release/*.sigstore.json signatures/
+
+      - name: Hand the signatures over to the publish job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signatures
+          path: signatures
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [build, sign]
+    if: ${{ needs.build.outputs.skipped == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     # The App key and id live in this environment (branch policy: main only, no
     # required reviewer), so only a job on main can mint the App token (#370).
     environment: org-deploy-app
 
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Verify the release App credentials are available
@@ -40,6 +178,40 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout the triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the pinned cosign
+        run: bash scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign"
+
+      - name: Download the release and its signatures
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Verify the signatures before anything is pushed
+        env:
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          (cd release && sha256sum -c "vilnacrm-ui-toolkit-${RELEASE_TAG#v}.tgz.sha256")
+          PATH="$RUNNER_TEMP/cosign:$PATH" make verify-release RELEASE_DIR=release
+
+      - name: Accept the release commit only as a version bump of the triggering commit
+        env:
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          git fetch release/release.bundle "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          bash scripts/ci/check-release-commit.sh "$RELEASE_TAG" "$GITHUB_SHA"
+          git merge --ff-only "refs/tags/$RELEASE_TAG"
+
       - name: Generate a token for the release App
         id: generate_token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -48,42 +220,10 @@ jobs:
           private-key: ${{ secrets.VILNACRM_APP_PRIVATE_KEY }}
           permission-contents: write
 
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          token: ${{ steps.generate_token.outputs.token }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check the release version cannot collide with an existing tag
-        run: bash scripts/ci/check-release-version.sh .
-
-      - name: Conventional Changelog Action
-        id: changelog
-        uses: TriPSs/conventional-changelog-action@469f0e5e35831fbd1962706f29f65daf0a5723f2 # v6.5.0
-        with:
-          github-token: ${{ steps.generate_token.outputs.token }}
-          output-file: 'CHANGELOG.md'
-          version-file: 'package.json'
-          git-push: false
-
-      - name: Start docker build environment
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        run: make start-bun
-
-      - name: Pack the publishable tarball
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        run: make package
-
-      - name: Fail the release on a licence, IP or secret finding in the tarball
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        run: make lint-licenses
-
       - name: Push the release commit, then its tag
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
         env:
           RELEASE_TOKEN: ${{ steps.generate_token.outputs.token }}
-          RELEASE_TAG: ${{ steps.changelog.outputs.tag }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
           APP_SLUG: ${{ steps.generate_token.outputs.app-slug }}
         run: |
@@ -92,7 +232,11 @@ jobs:
           remote="https://x-access-token:${RELEASE_TOKEN}@github.com/${REPOSITORY}.git"
           push_log="$RUNNER_TEMP/release-push.log"
 
-          if ! git push "$remote" "HEAD:${GITHUB_REF}" 2> "$push_log"; then
+          # A re-run after a failed tag push or release finds the commit on main already.
+          git fetch --quiet --no-tags "$remote" "$GITHUB_REF"
+          if git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "The release commit is already on main."
+          elif ! git push "$remote" "HEAD:${GITHUB_REF}" 2> "$push_log"; then
             cat "$push_log" >&2
             if grep -q 'GH006' "$push_log"; then
               echo "::error::main's branch protection rule declined the release commit" \
@@ -106,24 +250,17 @@ jobs:
           git push "$remote" "refs/tags/${RELEASE_TAG}"
 
       - name: Create Release
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
         env:
           GH_TOKEN: ${{ steps.generate_token.outputs.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.changelog.outputs.tag }}
-          RELEASE_NOTES: ${{ steps.changelog.outputs.clean_changelog }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
 
-          tarball="$(bash scripts/ci/write-release-checksum.sh dist)"
-
-          notes="$RUNNER_TEMP/release-notes.md"
-          printf '%s\n' "$RELEASE_NOTES" > "$notes"
+          tarball="release/vilnacrm-ui-toolkit-${RELEASE_TAG#v}.tgz"
 
           gh release create "$RELEASE_TAG" "$tarball" "$tarball.sha256" \
+            "$tarball.keyless.sigstore.json" "$tarball.key.sigstore.json" \
+            "$tarball.provenance.sigstore.json" config/cosign.pub \
             --title "$RELEASE_TAG" \
-            --notes-file "$notes"
-
-      - name: Stop docker build environment
-        if: ${{ always() && steps.changelog.outputs.skipped == 'false' }}
-        run: make down
+            --notes-file release/notes.md

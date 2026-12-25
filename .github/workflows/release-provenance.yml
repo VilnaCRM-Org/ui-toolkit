@@ -12,13 +12,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  attest:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write
-      attestations: write
 
     steps:
       - name: Checkout the release tag
@@ -35,12 +33,7 @@ jobs:
       - name: Fail on a licence, IP or secret finding in the tarball
         run: make lint-licenses
 
-      - name: Attest build provenance for the release tarball
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: 'dist/*.tgz'
-
-      - name: Verify the published release asset matches the attested tarball
+      - name: Verify the published release asset matches the re-pack
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
