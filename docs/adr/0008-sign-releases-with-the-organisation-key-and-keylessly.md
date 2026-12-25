@@ -29,6 +29,8 @@ The provenance names the source commit. The verifier needs all three, with the e
 - The key lives in the `publish` environment, limited to `main`, not in an organisation secret.
 - The signing job runs no package code, and the job that runs package code holds no secret.
 - A consumer trusts the public key that it committed, never the one in the release.
+- A consumer's `bun.lock` must hold the sha512 of the signed tarball, which bun compares before it
+  unpacks. That ties every install to the verified bytes without passing a file between jobs.
 
 ## Consequences
 
@@ -36,6 +38,7 @@ The provenance names the source commit. The verifier needs all three, with the e
   is down, the release waits; it is never published unsigned.
 - The tarball is signed before the release commit exists on `main`, so the provenance names the
   parent of the tagged commit. `check-release-commit.sh` allows only the version bump in between.
+- A consumer needs bun 1.4.4 or newer; older versions ignore that hash, always or for cached files.
 - Three statements in 0005 are outdated: `release-provenance.yml` compares the published asset and
   no longer replaces it, consumers record `sha256` digests, and the provenance does not name the
   tagged commit once the release workflow signs.

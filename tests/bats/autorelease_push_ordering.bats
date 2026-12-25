@@ -131,6 +131,19 @@ job_code() {
   [ "$status" -eq 1 ]
 }
 
+@test "no step of the release may fail unnoticed, and no job has more rights than it names" {
+  local job
+  run grep -E 'continue-on-error|\|\| (true|:)|write-all' <<< "$(workflow_code)"
+  [ "$status" -eq 1 ]
+  workflow_code | sed -E 's/^[0-9]+://' | grep -qxF 'permissions: {}'
+  [ "$(workflow_code | sed -E 's/^[0-9]+://' | sed -n '/^on:$/,/paths-ignore/p')" = $'on:\n  push:\n    branches:\n      - main\n    paths-ignore:' ]
+  [ "$(workflow_code | grep -c 'uses: actions/checkout@')" -eq "$(workflow_code | grep -c 'persist-credentials: false')" ]
+  for job in sign publish; do
+    job_code "$job" | grep -qxE ' +(run: )?PATH="\$RUNNER_TEMP/cosign:\$PATH" make verify-release RELEASE_DIR=release'
+  done
+  job_code publish | grep -qxF '          permission-contents: write'
+}
+
 @test "publish verifies the signatures and the release commit before the App token and the push" {
   local previous=0 line name
   for name in 'Verify the signatures before anything is pushed' \

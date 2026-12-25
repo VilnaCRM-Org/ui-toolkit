@@ -311,6 +311,33 @@ EOF
 
 # --- the consumer step ---------------------------------------------------------------------------
 
+integrity() {
+  echo "sha512-$(python3 -I -c 'import base64,hashlib,sys
+print(base64.b64encode(hashlib.sha512(open(sys.argv[1],"rb").read()).digest()).decode())' "$1")"
+}
+
+# A bun.lock as bun writes it, trailing commas included. Arguments: name, URL, hash, more entries.
+lock() {
+  cat <<EOF
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "dependencies": {
+        "@vilnacrm/ui-toolkit": "$2",
+      },
+    },
+  },
+  "packages": {
+    "react": ["react@19.3.0", "", {}, "sha512-AAAA=="],
+
+    "$1": ["@vilnacrm/ui-toolkit@$2", { "peerDependencies": { "react": "^19.0.0" } }, "$3"],
+${4:-}
+  }
+}
+EOF
+}
+
 consumer() {
   export REMOTE="$BATS_TEST_TMPDIR/remote" APP="$BATS_TEST_TMPDIR/app"
   mkdir -p "$REMOTE" "$APP"
@@ -318,7 +345,8 @@ consumer() {
   cp "$DIST"/* "$REMOTE/"
   curl_stub
   cp "$FIXTURES/release.pub" "$APP/cosign.pub"
-  printf '{"dependencies":{"@vilnacrm/ui-toolkit":"%s"}}\n' "$PIN" > "$APP/package.json"
+  printf '{"packageManager":"bun@1.4.4","dependencies":{"@vilnacrm/ui-toolkit":"%s"}}\n' "$PIN" > "$APP/package.json"
+  lock "@vilnacrm/ui-toolkit" "$PIN" "$(integrity "$FIXTURES/valid/$TARBALL")" > "$APP/bun.lock"
   mkdir -p "$BATS_TEST_TMPDIR/unpacked"
   tar -xzf "$FIXTURES/valid/$TARBALL" -C "$BATS_TEST_TMPDIR/unpacked"
   (cd "$BATS_TEST_TMPDIR/unpacked/package" && find build package.json -type f | sort | while read -r file; do
@@ -328,7 +356,8 @@ consumer() {
 }
 
 verify_consumer() {
-  run bash "$SCRIPTS/verify-consumer-release.sh" "$APP/package.json" "$APP/cosign.pub" "$APP/checksums.json"
+  run bash "$SCRIPTS/verify-consumer-release.sh" "$APP/package.json" "$APP/cosign.pub" "$APP/checksums.json" \
+    "$APP/bun.lock" "$APP/archive"
 }
 
 # Runs the check with a changed copy of the good digests file.
@@ -346,6 +375,105 @@ verify_consumer_with() {
   verify_consumer
   [ "$status" -eq 0 ]
   grep -qF "verify-blob --key $APP/cosign.pub" "$COMMAND_LOG"
+  cmp "$APP/archive/$TARBALL" "$FIXTURES/valid/$TARBALL"
+}
+
+@test "a consumer fails when bun.lock does not hold the hash of the signed tarball" {
+  consumer
+  local name='@vilnacrm/ui-toolkit' good entry
+  good="$(integrity "$FIXTURES/valid/$TARBALL")"
+  entry="[\"$name@$PIN\", {}, \"$good\"],"
+  verify_lock() {
+    lock "$@" > "$APP/bun.lock"
+    verify_consumer
+    [ "$status" -eq 1 ]
+    assert_output_contains 'bun.lock does not lock @vilnacrm/ui-toolkit to the signed v9.9.9 tarball'
+    [ ! -e "$APP/archive" ]
+  }
+  verify_lock "$name" "$PIN" "$(integrity "$FIXTURES/tampered/$TARBALL")"
+  verify_lock "$name" "$PIN" ''
+  # bun ignores a hash that is not the third element, and then installs anything.
+  local filler
+  for filler in null '{}' '[]' 5 false '"x"'; do
+    lock "$name" "$PIN" "$good" | sed "s#, \"$good\"#, $filler&#" > "$APP/bun.lock"
+    grep -qF "$filler, \"$good\"" "$APP/bun.lock"
+    verify_consumer
+    [ "$status" -eq 1 ]
+    assert_output_contains 'bun.lock does not lock'
+  done
+  verify_lock "$name" "https://evil.example/$TARBALL" "$good"
+  verify_lock other "$PIN" "$good"
+  # A second entry, under the same name or nested below another package.
+  verify_lock "$name" "https://evil.example/$TARBALL" sha512-x "    \"$name\": $entry"
+  verify_lock "$name" "$PIN" "$good" "    \"x/$name\": [\"$name@https://evil.example/t.tgz\", {}, \"$good\"],"
+}
+
+@test "a consumer fails when bun.lock has no hash, or cannot be read" {
+  consumer
+  sed -i "s/, \"sha512-[^\"]*\"\],\$/],/" "$APP/bun.lock"
+  run grep -c sha512 "$APP/bun.lock"
+  [ "$output" = 0 ]
+  verify_consumer
+  [ "$status" -eq 1 ]
+  assert_output_contains 'bun.lock does not lock'
+  echo '{ "packages": {' > "$APP/bun.lock"
+  verify_consumer
+  [ "$status" -eq 1 ]
+  assert_output_contains 'bun.lock could not be read'
+}
+
+@test "a consumer must pin a bun that enforces the hash in bun.lock" {
+  consumer
+  local manager
+  for manager in bun@1.3.5 bun@1.4.3 bun@0.9.0 npm@11.0.0 bun@latest ''; do
+    jq --arg m "$manager" '.packageManager = $m' "$APP/package.json" > "$ASIDE/package.json"
+    run bash "$SCRIPTS/verify-consumer-release.sh" "$ASIDE/package.json" "$APP/cosign.pub" \
+      "$APP/checksums.json" "$APP/bun.lock"
+    [ "$status" -eq 1 ]
+    assert_output_contains 'must pin packageManager to bun@1.4.4 or newer'
+  done
+  for manager in bun@1.4.4 bun@1.10.0 bun@2.0.0; do
+    jq --arg m "$manager" '.packageManager = $m' "$APP/package.json" > "$ASIDE/package.json"
+    run bash "$SCRIPTS/verify-consumer-release.sh" "$ASIDE/package.json" "$APP/cosign.pub" \
+      "$APP/checksums.json" "$APP/bun.lock"
+    [ "$status" -eq 0 ]
+  done
+}
+
+@test "a consumer cannot patch the signed package" {
+  consumer
+  cp "$APP/package.json" "$ASIDE/package.json"
+  local patch='"patchedDependencies":{"@vilnacrm/ui-toolkit@9.9.9":"x.patch"}' keys
+  # Of two equal keys bun uses the first one.
+  for keys in "$patch" "$patch,\"patchedDependencies\":{}" "$patch,\"patchedDependencies\":null"; do
+    sed "s#^{#{$keys,#" "$ASIDE/package.json" > "$APP/package.json"
+    verify_consumer
+    [ "$status" -eq 1 ]
+    assert_output_contains 'patches @vilnacrm/ui-toolkit'
+  done
+  sed 's#^{#{"patchedDependencies":{"react@19.3.0":"x.patch"},#' "$ASIDE/package.json" > "$APP/package.json"
+  verify_consumer
+  [ "$status" -eq 0 ]
+}
+
+# The real bun, because the whole check rests on this behaviour.
+@test "bun refuses to install a tarball that is not the one in bun.lock" {
+  local app="$BATS_TEST_TMPDIR/bun-app"
+  mkdir "$app"
+  cp "$FIXTURES/valid/$TARBALL" "$app/t.tgz"
+  echo '{"name":"app","dependencies":{"@vilnacrm/ui-toolkit":"./t.tgz"}}' > "$app/package.json"
+  export BUN_INSTALL_CACHE_DIR="$BATS_TEST_TMPDIR/bun-cache"
+  (cd "$app" && bun install --ignore-scripts)
+  grep -qF "$(integrity "$app/t.tgz")" "$app/bun.lock"
+
+  mv "$app/node_modules" "$BATS_TEST_TMPDIR/first-install"
+  export BUN_INSTALL_CACHE_DIR="$BATS_TEST_TMPDIR/bun-cache-2"
+  cp "$FIXTURES/tampered/$TARBALL" "$app/t.tgz"
+  cd "$app"
+  run bun install --frozen-lockfile --ignore-scripts
+  [ "$status" -ne 0 ]
+  assert_output_contains 'Integrity check failed'
+  [ ! -e "$app/node_modules/@vilnacrm/ui-toolkit" ]
 }
 
 @test "a consumer cannot switch the keyless check and the provenance off" {
@@ -405,7 +533,7 @@ verify_consumer_with() {
   local spec
   for spec in '' '^9.9.9' 'github:VilnaCRM-Org/ui-toolkit#main' "${PIN/VilnaCRM-Org/evil}" \
     "${PIN/v9.9.9/v9.9.8}" "${PIN/https/http}" "${PIN//9.9.9/9.9.9-rc.1}" "https://evil.example/$PIN"; do
-    jq -n --arg s "$spec" '{dependencies:{"@vilnacrm/ui-toolkit":$s}}' > "$APP/package.json"
+    jq -n --arg s "$spec" '{packageManager:"bun@1.4.4",dependencies:{"@vilnacrm/ui-toolkit":$s}}' > "$APP/package.json"
     verify_consumer
     [ "$status" -eq 1 ]
   done
@@ -433,9 +561,38 @@ verify_consumer_with() {
   grep -qF 'using: composite' "$action"
   grep -qF 'install-cosign.sh' "$action"
   grep -qF 'verify-consumer-release.sh' "$action"
-  [ "$(grep -c '\${{' "$action")" -eq "$(grep -cE '^ +[A-Z_]+: \$\{\{ inputs\.[a-z-]+ \}\}$' "$action")" ]
+  grep -qF 'value: ${{ steps.verify.outputs.archive }}' "$action"
+  [ "$(grep -v 'steps.verify.outputs.archive' "$action" | grep -c '\${{')" -eq "$(grep -cE '^ +[A-Z_]+: \$\{\{ inputs\.[a-z-]+ \}\}$' "$action")" ]
   run grep -iE 'github\.token|secrets\.' "$action"
   [ "$status" -eq 1 ]
+}
+
+@test "the composite action fails when the check fails, and hands over the verified tarball" {
+  local action="$PROJECT_ROOT/.github/actions/verify-release/action.yml" archive
+  run grep -E 'continue-on-error|\|\| ' "$action"
+  [ "$status" -eq 1 ]
+  consumer
+  # The script of the last step, run as the runner does.
+  sed -n '/^      run: |$/,$p' "$action" | sed '1d; s/^        //' > "$BATS_TEST_TMPDIR/step.sh"
+  grep -q 'set -euo pipefail' "$BATS_TEST_TMPDIR/step.sh"
+  run_action() {
+    : > "$BATS_TEST_TMPDIR/output"
+    GITHUB_ACTION_PATH="$PROJECT_ROOT/.github/actions/verify-release" RUNNER_TEMP="$BATS_TEST_TMPDIR" \
+      GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output" MANIFEST="$APP/package.json" PUBLIC_KEY="$APP/cosign.pub" \
+      CHECKSUMS="$APP/checksums.json" LOCKFILE="$APP/bun.lock" run bash "$BATS_TEST_TMPDIR/step.sh"
+  }
+  run_action
+  [ "$status" -eq 0 ]
+  run_action
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/output")" -eq 1 ]
+  archive="$(sed 's/^archive=//' "$BATS_TEST_TMPDIR/output")"
+  cmp "$archive" "$FIXTURES/valid/$TARBALL"
+
+  lock '@vilnacrm/ui-toolkit' "$PIN" sha512-x > "$APP/bun.lock"
+  run_action
+  [ "$status" -eq 1 ]
+  [ ! -s "$BATS_TEST_TMPDIR/output" ]
 }
 
 # --- the published release -----------------------------------------------------------------------
