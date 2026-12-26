@@ -23,7 +23,7 @@ Move and join. This changes one point of
 runs at night, not on pull requests. Its shards, its threshold and its fail-closed merge stay.
 
 - `nightly.yml` runs mutation testing and the memory-leak suite on `main` at 00:00 UTC, and by hand.
-  It skips a commit that already has a green run, unless an issue is open.
+  It skips a commit whose last run was green.
 - A red night opens one issue with the label `nightly-failure`. The next green night closes it.
 - The browser suites (Lighthouse, e2e, visual, accessibility, Storybook interactions) start when a
   pull request is ready, not on a draft.

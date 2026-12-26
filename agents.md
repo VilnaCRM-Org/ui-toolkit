@@ -150,8 +150,7 @@ Run only the suites the change affects, but never skip a suite that does apply. 
 whole gate set instead of a hand-picked subset, use the aggregate targets — `make ci` for the fast
 pre-push set (lint, build, unit, integration, Bats) and `make verify` for the full set (`make ci`
 plus mutation, e2e, visual, memory-leak, and both Lighthouse form factors). Both fail fast and
-print a `gate → pass/FAIL/skipped` summary; `make verify` covers everything CI runs, on the pull
-request or at night. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+print a `gate → pass/FAIL/skipped` summary. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 If a deliberate, reviewed UI change makes visual baselines stale, regenerate them with
 `make test-visual PLAYWRIGHT_TEST_ARGS="--update-snapshots"` and review the diff before

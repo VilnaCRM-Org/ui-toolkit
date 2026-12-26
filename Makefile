@@ -53,8 +53,8 @@ RELEASE_DIR ?= $(PACKAGE_DIR)
 RENOVATE_IMAGE = renovate/renovate:45.23.2@sha256:160dba96ab1334b6834bdcb33bea918178b358633d8e127a1aa03c3872640a80
 RENOVATE_PRESET = .github/renovate/ui-toolkit-consumer.json
 
-# Aggregate gate sets. `ci` is the fast pre-push set, `verify` is everything CI
-# runs, on a pull request or at night. The workflows
+# Aggregate gate sets. `ci` is the fast pre-push set, `verify` adds the slow
+# suites, nightly ones included. The workflows
 # invoke these same gate targets directly rather than calling ci/verify, so
 # tests/bats/aggregate_gate_targets.bats holds the two definitions together: it
 # fails when a workflow runs a gate `verify` cannot reach.
@@ -109,7 +109,7 @@ help:
 ci: ## Run the fast pre-push gate set: lint, build, unit, integration, and Bats.
 	@$(MAKE) --no-print-directory run-gates GATE_SET_NAME=ci GATE_SET="$(CI_GATES)"
 
-verify: ## Run every gate of CI, nightly ones included: make ci plus mutation, e2e, visual, memory-leak, and Lighthouse.
+verify: ## Run make ci plus the slow suites: mutation, e2e, visual, memory-leak, and Lighthouse.
 	@$(MAKE) --no-print-directory run-gates GATE_SET_NAME=verify GATE_SET="$(VERIFY_GATES)"
 
 run-gates: ## Run each target in GATE_SET in order, then print a gate summary (used by ci and verify).

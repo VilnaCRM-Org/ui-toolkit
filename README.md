@@ -754,7 +754,7 @@ the workflow YAMLs by hand:
 
 ```bash
 make ci       # fast pre-push set: lint, build, unit, integration, Bats
-make verify   # everything CI runs, on a pull request or at night
+make verify   # make ci plus the slow suites, nightly ones included
 ```
 
 Both run their gates in order, stop at the first failure, exit non-zero, and print a
@@ -774,7 +774,7 @@ which test layer a given change needs.
 | Target                  | What it gates                                                  |
 | ----------------------- | -------------------------------------------------------------- |
 | `make ci`               | Aggregate fast gate set — lint, build, unit, integration, Bats |
-| `make verify`           | Everything CI runs — `make ci` plus the heavy suites           |
+| `make verify`           | `make ci` plus the heavy suites, nightly ones included         |
 | `make lint`             | ESLint, TypeScript, markdownlint, Prettier, dependency gates   |
 | `make test-unit`        | Jest unit suite (components, hooks, pure logic) in jsdom       |
 | `make test-integration` | Jest composition suite: composed components, real children     |

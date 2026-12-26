@@ -14,8 +14,8 @@ setup() {
 #!/usr/bin/env bash
 printf 'gh %s\n' "$*" >> "${COMMAND_LOG:?}"
 case "$1 $2" in
-  'issue list') [ "${!#}" = length ] && printf '%s\n' "${FAKE_RED:-0}" || printf '%s\n' "${FAKE_OPEN_ISSUE:-}" ;;
-  api\ *) printf '%s\n' "${FAKE_GREEN_RUNS:?}" ;;
+  'issue list') printf '%s\n' "${FAKE_OPEN_ISSUE:-}" ;;
+  api\ *) printf '%s\n' "${FAKE_LAST_RUN?}" ;;
 esac
 EOF
   chmod +x "$STUB_BIN_DIR/gh"
@@ -81,19 +81,18 @@ job() {
   [ ! -s "$COMMAND_LOG" ]
 }
 
-@test "a scheduled run skips only a green commit without an open issue, a run by hand never does" {
+@test "a scheduled run skips only when the last run of the commit was green, a run by hand never does" {
   job changes | sed '1,/^        run: |$/d; s/^          //' > "$BATS_TEST_TMPDIR/changes.sh"
   grep -q 'set -euo pipefail' "$BATS_TEST_TMPDIR/changes.sh"
-  local event green red expected
-  while read -r event green red expected; do
+  local event last expected
+  while IFS=, read -r event last expected; do
     : > "$BATS_TEST_TMPDIR/output"
-    GITHUB_EVENT_NAME="$event" FAKE_GREEN_RUNS="$green" FAKE_RED="$red" GH_REPO=a/b GITHUB_SHA=abc COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
+    GITHUB_EVENT_NAME="$event" FAKE_LAST_RUN="$last" GH_REPO=a/b GITHUB_SHA=abc COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
       GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output" run bash "$BATS_TEST_TMPDIR/changes.sh"
     [ "$status" -eq 0 ]
     [ "$(cat "$BATS_TEST_TMPDIR/output")" = "run=$expected" ]
-  done <<< $'schedule 0 0 true\nschedule 1 0 false\nschedule 1 1 true\nworkflow_dispatch 1 0 true'
-  assert_log_contains 'status=success&head_sha=abc'
-  assert_log_contains 'gh issue list --label nightly-failure --state open'
+  done <<< $'schedule,,true\nschedule,success,false\nschedule,failure,true\nschedule,cancelled,true\nworkflow_dispatch,success,true'
+  assert_log_contains 'nightly.yml/runs?branch=main&status=completed&head_sha=abc&per_page=1 --jq .workflow_runs[0].conclusion'
 }
 
 @test "the nightly run covers the moved suites and reports every job" {

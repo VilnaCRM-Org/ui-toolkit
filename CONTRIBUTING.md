@@ -71,13 +71,13 @@ The gate sets are defined once, in the `Makefile`. Two aggregate targets replay 
 
 ```bash
 make ci       # fast pre-push set: lint, build, test-unit, test-integration, test-bats
-make verify   # everything CI runs: make ci plus test-mutation, test-e2e, test-visual,
+make verify   # make ci plus the slow suites: test-mutation, test-e2e, test-visual,
               # test-memory-leak, lighthouse-desktop, and lighthouse-mobile
 ```
 
-Run `make ci` before every push. Run `make verify` when you want everything CI runs, on the pull
-request or at night — a clean checkout with Docker goes from clone to fully-proven green with `make
-install && make verify`.
+Run `make ci` before every push. Run `make verify` when you also want the slow suites, nightly ones
+included — a clean checkout with Docker goes from clone to fully-proven green with `make install &&
+make verify`.
 
 Both targets run their gates in the listed order, stop at the first failure, exit non-zero,
 and finish with a summary table of `gate → pass / FAIL / skipped`, so a partial run can never
