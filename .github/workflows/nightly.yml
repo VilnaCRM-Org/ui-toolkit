@@ -13,13 +13,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A scheduled run is skipped when this commit already has a green run. A run by hand always tests.
+  # A scheduled run is skipped when this commit already has a green run and no red one is open. A run
+  # by hand always tests.
   changes:
     name: anything new on main
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
+      issues: read
     outputs:
       run: ${{ steps.check.outputs.run }}
     steps:
@@ -33,7 +35,8 @@ jobs:
           run=true
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             green="$(gh api "repos/$GH_REPO/actions/workflows/nightly.yml/runs?branch=main&status=success&head_sha=$GITHUB_SHA&per_page=1" --jq .total_count)"
-            if [ "$green" -gt 0 ]; then run=false; fi
+            red="$(gh issue list --label nightly-failure --state open --json number --jq length)"
+            if [ "$green" -gt 0 ] && [ "$red" -eq 0 ]; then run=false; fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 

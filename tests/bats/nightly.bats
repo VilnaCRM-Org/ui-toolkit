@@ -14,7 +14,7 @@ setup() {
 #!/usr/bin/env bash
 printf 'gh %s\n' "$*" >> "${COMMAND_LOG:?}"
 case "$1 $2" in
-  'issue list') printf '%s\n' "${FAKE_OPEN_ISSUE:-}" ;;
+  'issue list') [ "${!#}" = length ] && printf '%s\n' "${FAKE_RED:-0}" || printf '%s\n' "${FAKE_OPEN_ISSUE:-}" ;;
   api\ *) printf '%s\n' "${FAKE_GREEN_RUNS:?}" ;;
 esac
 EOF
@@ -81,17 +81,17 @@ job() {
   [ ! -s "$COMMAND_LOG" ]
 }
 
-@test "a scheduled run skips a commit that is already green, a run by hand never does" {
+@test "a scheduled run skips only a green commit without an open issue, a run by hand never does" {
   job changes | sed '1,/^        run: |$/d; s/^          //' > "$BATS_TEST_TMPDIR/changes.sh"
   grep -q 'set -euo pipefail' "$BATS_TEST_TMPDIR/changes.sh"
-  local event green expected
-  while read -r event green expected; do
+  local event green red expected
+  while read -r event green red expected; do
     : > "$BATS_TEST_TMPDIR/output"
-    GITHUB_EVENT_NAME="$event" FAKE_GREEN_RUNS="$green" GH_REPO=a/b GITHUB_SHA=abc COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
+    GITHUB_EVENT_NAME="$event" FAKE_GREEN_RUNS="$green" FAKE_RED="$red" GH_REPO=a/b GITHUB_SHA=abc COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
       GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output" run bash "$BATS_TEST_TMPDIR/changes.sh"
     [ "$status" -eq 0 ]
     [ "$(cat "$BATS_TEST_TMPDIR/output")" = "run=$expected" ]
-  done <<< $'schedule 0 true\nschedule 1 false\nworkflow_dispatch 1 true'
+  done <<< $'schedule 0 0 true\nschedule 1 0 false\nschedule 1 1 true\nworkflow_dispatch 1 0 true'
   assert_log_contains 'status=success&head_sha=abc'
 }
 
@@ -103,6 +103,12 @@ job() {
   job merge | grep -qxF '        run: make merge-mutation-reports'
   job memory-leak-testing | grep -qxF '        run: make test-memory-leak'
   job report | grep -qxF '    needs: [changes, shard, merge, memory-leak-testing]'
+  job changes | grep -qxF '      run: ${{ steps.check.outputs.run }}'
+  job merge | grep -qxF "    if: \${{ !cancelled() && needs.changes.outputs.run == 'true' }}"
+  job report | grep -qxF "    if: \${{ always() && github.ref == 'refs/heads/main' }}"
+  job report | grep -qxF '      issues: write'
+  job report | grep -qxF '          NEEDS: ${{ toJSON(needs) }}'
+  job report | grep -qxF '        run: bash scripts/ci/report-nightly.sh'
   for name in shard memory-leak-testing; do
     job "$name" | grep -qxF "    if: needs.changes.outputs.run == 'true'"
   done
@@ -115,5 +121,21 @@ job() {
   local file
   for file in $drafts; do
     grep -qxF '    types: [opened, synchronize, reopened, ready_for_review]' "$WORKFLOWS/$file"
+    # Every job of these workflows, and with the condition the right way round.
+    [ "$(grep -cE '^  [a-z-]+:$' <<< "$(sed '1,/^jobs:$/d' "$WORKFLOWS/$file")")" -eq \
+      "$(grep -cxF '    if: ${{ !github.event.pull_request.draft }}' "$WORKFLOWS/$file")" ]
   done
+}
+
+@test "a check that was joined into another job still runs, even after a failure, and can fail it" {
+  local file target
+  while read -r file target; do
+    grep -xF -B 1 "        run: make $target" "$WORKFLOWS/$file.yml" | grep -qxF '        if: ${{ !cancelled() }}'
+  done <<< $'static-testing lint-deps\nstatic-testing test-bats BATS_FORMATTER=tap\nstatic-testing test-release-signing
+unit-testing test-integration\naccessibility-testing test-storybook'
+  run grep -nE 'continue-on-error|\|\| true' "$NIGHTLY" "$WORKFLOWS"/{static,unit,accessibility}-testing.yml
+  [ "$status" -eq 1 ]
+  # The two jobs themselves have no condition.
+  run grep -E '^    if:' "$WORKFLOWS/static-testing.yml" "$WORKFLOWS/unit-testing.yml"
+  [ "$status" -eq 1 ]
 }

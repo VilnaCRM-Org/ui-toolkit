@@ -749,12 +749,12 @@ the same image CI runs for Codespaces and hosted agent sessions.
 
 ### Proving your branch green
 
-Two aggregate targets replay the merge bar locally, so you never have to reassemble it from
+Two aggregate targets replay CI locally, so you never have to reassemble it from
 the workflow YAMLs by hand:
 
 ```bash
 make ci       # fast pre-push set: lint, build, unit, integration, Bats
-make verify   # everything a merge requires: make ci plus the heavy suites
+make verify   # everything CI runs, on a pull request or at night
 ```
 
 Both run their gates in order, stop at the first failure, exit non-zero, and print a
@@ -767,9 +767,9 @@ the two definitions from drifting is `tests/bats/aggregate_gate_targets.bats`, w
 workflow ever runs a gate `make verify` cannot reach. Adding a gate to a workflow therefore also
 means adding it to `VERIFY_GATES`; editing the gate set alone does not reconfigure CI.
 
-The targets below are the merge bar. Mutation and memory-leak tests run at night on `main`, not on
-pull requests, so run them yourself when it matters; run the others when your change touches them
-locally before pushing. See [agents.md](agents.md) for which test layer a given change needs.
+These are the gating targets. Mutation and memory-leak tests run at night on `main`, not on pull
+requests. Run the ones your change touches locally before pushing. See [agents.md](agents.md) for
+which test layer a given change needs.
 
 | Target                  | What it gates                                                  |
 | ----------------------- | -------------------------------------------------------------- |

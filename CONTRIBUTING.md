@@ -67,17 +67,17 @@ When you add or change a public Make target:
 
 ### Prove it green before you push: `make ci` and `make verify`
 
-The merge bar is defined once, in the `Makefile`. Two aggregate targets replay it locally:
+The gate sets are defined once, in the `Makefile`. Two aggregate targets replay CI locally:
 
 ```bash
 make ci       # fast pre-push set: lint, build, test-unit, test-integration, test-bats
-make verify   # the whole merge bar: make ci plus test-mutation, test-e2e, test-visual,
+make verify   # everything CI runs: make ci plus test-mutation, test-e2e, test-visual,
               # test-memory-leak, lighthouse-desktop, and lighthouse-mobile
 ```
 
-Run `make ci` before every push. Run `make verify` when you want the same proof a merge
-requires — a clean checkout with Docker goes from clone to fully-proven green with
-`make install && make verify`.
+Run `make ci` before every push. Run `make verify` when you want everything CI runs, on the pull
+request or at night — a clean checkout with Docker goes from clone to fully-proven green with `make
+install && make verify`.
 
 Both targets run their gates in the listed order, stop at the first failure, exit non-zero,
 and finish with a summary table of `gate → pass / FAIL / skipped`, so a partial run can never
@@ -210,8 +210,9 @@ Three rules follow from that, and all three are enforced:
    input must turn a job red, never green, and there is no "bootstrap PR" escape hatch any more.
    The `if:` conditions that remain are the ones that make failures _more_ visible or are unrelated
    to gating: `always()` on teardown and artifact upload, `!cancelled()` so the mutation merge gate
-   still runs (and fails) when a shard dies, an explicit shard-result assertion, and fork guards on
-   the two jobs that need a write token.
+   still runs (and fails) when a shard dies and joined checks all report, an explicit shard-result
+   assertion, and fork guards on the two jobs that need a write token. Two more only move a run: the
+   browser suites wait until a draft is ready, and the nightly run skips an unchanged `main`.
 2. **No vacuous passes.** Jest runs without `--passWithNoTests`, Playwright without
    `--pass-with-no-tests`, `make lint-next` fails when it finds nothing to lint, and the memlab
    runner fails when its scenario directory is empty or when a scenario reports a leak.
@@ -390,7 +391,7 @@ Storybook interaction tests start when you mark the pull request as ready.
 
 **Cancel superseded runs.** Every workflow declares a `concurrency` group keyed on the workflow and
 the PR (or ref), so pushing a new commit aborts the previous run for that PR instead of letting it
-finish. Runs on `main`, such as the release, are never cancelled. Bun-only jobs start just
+finish. A running workflow on `main`, such as the release, is never cancelled. Bun-only jobs start just
 the `bun` service with `make start-bun` rather than `make start`, which also builds the Storybook and
 Playwright images they do not need.
 
@@ -596,7 +597,7 @@ inventoried.
   issue current instead of turning unrelated pull requests red over a backlog no author caused.
   Fix a finding by upgrading the dependency or the base package (`bun why <package>` names the
   direct dependency); the gates have no ignore list.
-- **Licences and IP.** The `licence and IP compliance` workflow packs the tarball and runs
+- **Licences and IP.** The `release dry run` workflow packs the tarball and runs
   `make lint-licenses` against it; the release workflow runs the same target before it pushes the
   release commit, so a finding fails the release. `scripts/ci/check-licenses.ts` fails when the
   shipped `package.json` is not `CC0-1.0` or `LICENSE` is not its text, when a package the build
@@ -689,7 +690,7 @@ gh api -X POST repos/VilnaCRM-Org/ui-toolkit/rulesets --input .github/rulesets/m
 (`vilnacrm-app`, App id 941231 from `gh api apps/vilnacrm-app`) as an `Integration` bypass actor;
 without it the `autorelease` push of the version commit fails with `GH006` (#162). Required-check
 names must match a job that runs on every pull request; a check that can be skipped counts as a
-pass (see the mutation gate above).
+pass (see "Required status checks" above).
 
 ### Pull Request
 

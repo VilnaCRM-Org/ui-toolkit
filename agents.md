@@ -82,8 +82,8 @@ to every mutant and the gate slows back down. Exception: structural guard suites
 the public surface (`components-index`, `ui-core-contract`) may import the barrel, and are excluded
 from the mutation tier for exactly that reason. Mutation testing and the memory-leak suite do not
 run on a pull request, so run them yourself when your change touches their concern. A new push
-aborts the previous run of the same pull request; runs on `main` are never cancelled. See
-CONTRIBUTING.md ("CI speed and the mutation-testing gate") for the full flow.
+aborts the previous run of the same pull request; a running workflow on `main` is never cancelled.
+See CONTRIBUTING.md ("CI speed and the mutation-testing gate") for the full flow.
 
 ### Step 2 — Cover Every Applicable Scenario Class
 
@@ -146,12 +146,12 @@ make test-a11y             # axe-core WCAG 2.1 AA gates (for DOM, ARIA, or focus
 make lint                  # Full gate: ESLint, TypeScript, markdownlint, format, CI paths
 ```
 
-Run only the suites the change affects, but never skip a suite that does apply. When you want
-the whole gate set instead of a hand-picked subset, use the aggregate targets — `make ci` for
-the fast pre-push set (lint, build, unit, integration, Bats) and `make verify` for the entire
-merge bar (`make ci` plus mutation, e2e, visual, memory-leak, and both Lighthouse form
-factors). Both fail fast and print a `gate → pass/FAIL/skipped` summary; a green `make verify`
-is the same proof a merge requires. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+Run only the suites the change affects, but never skip a suite that does apply. When you want the
+whole gate set instead of a hand-picked subset, use the aggregate targets — `make ci` for the fast
+pre-push set (lint, build, unit, integration, Bats) and `make verify` for the full set (`make ci`
+plus mutation, e2e, visual, memory-leak, and both Lighthouse form factors). Both fail fast and
+print a `gate → pass/FAIL/skipped` summary; `make verify` covers everything CI runs, on the pull
+request or at night. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 If a deliberate, reviewed UI change makes visual baselines stale, regenerate them with
 `make test-visual PLAYWRIGHT_TEST_ARGS="--update-snapshots"` and review the diff before
