@@ -234,8 +234,8 @@ exposed, and a release pipeline that fails when any of these checks fails. The g
   private-range IPs, `.internal`, `.local`, `.lan`, `.corp`, `.intranet`, `home.arpa`) or carries a
   proprietary marker (`CONFIDENTIAL`, `PROPRIETARY`, "internal use only", "do not distribute",
   "trade secret"). The marker rules skip third-party licence text. (7) gitleaks finds no secret.
-- **Enforcement.** The `licence and IP compliance` pull-request workflow
-  (`.github/workflows/license-compliance.yml`) runs start-bun, package and lint-licenses.
+- **Enforcement.** The `release dry run` pull-request workflow
+  (`.github/workflows/release-dry-run.yml`) runs start-bun, package and lint-licenses.
   `make verify` includes `package` and `lint-licenses`. `.github/workflows/autorelease.yml` now
   packs and runs `make lint-licenses` before it pushes the release commit and tag, so a failing
   check fails the release with nothing pushed and nothing attached. Tests:
@@ -321,7 +321,7 @@ the blocker or approver it waits on.
   `tests/unit/final-validation-certificate.test.ts`.
 - Licensing/IP gate: `scripts/ci/check-licenses.ts`, `scripts/ci/license-policy.ts`,
   `scripts/ci/font-license.ts`, `scripts/ci/third-party-notices.mjs`,
-  `.github/workflows/license-compliance.yml`, `tests/bats/license_compliance_gate.bats`,
+  `.github/workflows/release-dry-run.yml`, `tests/bats/license_compliance_gate.bats`,
   `tests/unit/license-policy.test.ts`.
 
 ## 8. Sign-off

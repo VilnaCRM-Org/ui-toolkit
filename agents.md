@@ -72,19 +72,18 @@ strength, Stryker), `make test-bats` (Makefile and CI shell flows), `make test-m
 best practices). `make load-tests` reports the deliberately omitted load tier — a component
 library exposes no runtime endpoint to load-test; see `tests/load/README.md`.
 
-`make test-mutation` runs the full, gated Stryker suite locally. In CI it is sharded across a
-parallel matrix (`make test-mutation-shard`), bin-packed by file size, and a final job merges the
-per-shard reports and re-enforces the same `break` threshold (`make merge-mutation-reports`) —
-same gate, much faster. Each mutant's Jest run is scoped to the suites that actually reach the
-mutated module, so a component-behaviour test must deep-import the component under test rather
-than the public barrel `'../../src/components'`, or it stays "related" to every mutant and the
-gate slows back down. Exception: structural guard suites whose subject IS the public surface
-(`components-index`, `ui-core-contract`) may import the barrel, and are excluded from the
-mutation tier for exactly that reason. Every CI workflow cancels superseded runs via
-`concurrency`, so a new push aborts the previous one — the exceptions are the release publishers
-(`autorelease`, `autoprerelease`) and `scorecard`, which set `cancel-in-progress: false` so a run
-that may already have tagged, published or uploaded is never killed half-way. See CONTRIBUTING.md
-("CI speed and the mutation-testing gate") for the full flow.
+`make test-mutation` runs the full, gated Stryker suite locally. The nightly run on `main` shards
+it across a parallel matrix (`make test-mutation-shard`), bin-packed by file size, and a final job
+merges the per-shard reports and re-enforces the same `break` threshold (`make
+merge-mutation-reports`) — same gate, much faster. Each mutant's Jest run is scoped to the suites
+that actually reach the mutated module, so a component-behaviour test must deep-import the
+component under test rather than the public barrel `'../../src/components'`, or it stays "related"
+to every mutant and the gate slows back down. Exception: structural guard suites whose subject IS
+the public surface (`components-index`, `ui-core-contract`) may import the barrel, and are excluded
+from the mutation tier for exactly that reason. Mutation testing and the memory-leak suite do not
+run on a pull request, so run them yourself when your change touches their concern. A new push
+aborts the previous run of the same pull request; a running workflow on `main` is never cancelled.
+See CONTRIBUTING.md ("CI speed and the mutation-testing gate") for the full flow.
 
 ### Step 2 — Cover Every Applicable Scenario Class
 
@@ -147,12 +146,11 @@ make test-a11y             # axe-core WCAG 2.1 AA gates (for DOM, ARIA, or focus
 make lint                  # Full gate: ESLint, TypeScript, markdownlint, format, CI paths
 ```
 
-Run only the suites the change affects, but never skip a suite that does apply. When you want
-the whole gate set instead of a hand-picked subset, use the aggregate targets — `make ci` for
-the fast pre-push set (lint, build, unit, integration, Bats) and `make verify` for the entire
-merge bar (`make ci` plus mutation, e2e, visual, memory-leak, and both Lighthouse form
-factors). Both fail fast and print a `gate → pass/FAIL/skipped` summary; a green `make verify`
-is the same proof a merge requires. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+Run only the suites the change affects, but never skip a suite that does apply. When you want the
+whole gate set instead of a hand-picked subset, use the aggregate targets — `make ci` for the fast
+pre-push set (lint, build, unit, integration, Bats) and `make verify` for the full set (`make ci`
+plus mutation, e2e, visual, memory-leak, and both Lighthouse form factors). Both fail fast and
+print a `gate → pass/FAIL/skipped` summary. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 If a deliberate, reviewed UI change makes visual baselines stale, regenerate them with
 `make test-visual PLAYWRIGHT_TEST_ARGS="--update-snapshots"` and review the diff before

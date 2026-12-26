@@ -4,7 +4,7 @@ load './test_helper.bash'
 
 MAKEFILE="$PROJECT_ROOT/Makefile"
 CHECKER="$PROJECT_ROOT/scripts/ci/check-licenses.ts"
-PR_WORKFLOW="$PROJECT_ROOT/.github/workflows/license-compliance.yml"
+PR_WORKFLOW="$PROJECT_ROOT/.github/workflows/release-dry-run.yml"
 RELEASE_WORKFLOW="$PROJECT_ROOT/.github/workflows/autorelease.yml"
 FIXTURE_FONT="$PROJECT_ROOT/src/assets/fonts/Inter/Inter-Regular.woff2"
 

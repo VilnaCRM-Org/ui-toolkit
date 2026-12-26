@@ -265,12 +265,16 @@ run_reporter() {
 
 @test "the workflow gates pull requests on the lockfile and every image, uploading SARIF" {
   grep -qF 'run: make lint-vulns' "$WORKFLOW"
-  grep -qF 'run: make scan-image-${{ matrix.service }}' "$WORKFLOW"
-  grep -qF 'service: [bun, playwright, rca]' "$WORKFLOW"
-  [ "$(grep -c 'github/codeql-action/upload-sarif@' "$WORKFLOW")" -eq 2 ]
-  [ "$(grep -B 1 'github/codeql-action/upload-sarif@' "$WORKFLOW" | grep -c 'if: always()')" -eq 2 ]
+  local service
+  for service in bun playwright rca; do
+    grep -qxF "        run: make scan-image-$service" "$WORKFLOW"
+    grep -qxF "          sarif_file: reports/trivy/ui-toolkit-scan-$service.sarif" "$WORKFLOW"
+  done
+  # One failed scan must not hide the next ones.
+  [ "$(grep -B 1 'run: make scan-image-' "$WORKFLOW" | grep -cF 'if: ${{ !cancelled() }}')" -eq 3 ]
+  [ "$(grep -c 'github/codeql-action/upload-sarif@' "$WORKFLOW")" -eq 4 ]
+  [ "$(grep -B 1 'github/codeql-action/upload-sarif@' "$WORKFLOW" | grep -c 'if: always()')" -eq 4 ]
   grep -qF 'sarif_file: reports/trivy/bun-lock.sarif' "$WORKFLOW"
-  grep -qF 'sarif_file: reports/trivy/ui-toolkit-scan-${{ matrix.service }}.sarif' "$WORKFLOW"
 }
 
 @test "the workflow runs the full audit on a weekly schedule, never on pull requests" {

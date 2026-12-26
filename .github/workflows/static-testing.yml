@@ -62,6 +62,20 @@ jobs:
       - name: Verify the shared bump preset
         run: make lint-renovate-preset
 
+      # These three were jobs of their own: a failure above must not hide their result.
+      - name: Run dependency-cruiser
+        if: ${{ !cancelled() }}
+        run: make lint-deps
+
+      - name: Run Bats shell coverage
+        if: ${{ !cancelled() }}
+        run: make test-bats BATS_FORMATTER=tap
+
+      # Needs no secret: a throwaway key signs a sample tarball.
+      - name: Rehearse the release signing
+        if: ${{ !cancelled() }}
+        run: make test-release-signing
+
       # No workflow ran `make build` or `make package` before this step existed, so
       # the only thing that ever executed `build.config.mjs` was a release — and
       # releases were failing for unrelated reasons. A build-breaking change

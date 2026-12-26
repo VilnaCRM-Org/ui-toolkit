@@ -123,7 +123,7 @@ verify_closure() {
   printf '%s\n' $seen | sort -u
 }
 
-# Every `run: make <target>` a pull-request workflow executes. Both GitHub workflow
+# Every `run: make <target>` a pull-request workflow or the nightly run executes. Both GitHub workflow
 # extensions are scanned, so a future `.yaml` file cannot drop out of the reachability
 # guarantee unnoticed. GitHub expressions such as `${{ matrix.formFactor }}` are collapsed
 # to `*` so a matrix-fanned target is matched as the family it stands for instead of being
@@ -152,7 +152,7 @@ pull_request_workflow_targets() {
 
   for workflow in "$workflows_dir"/*.yml "$workflows_dir"/*.yaml; do
     [ -f "$workflow" ] || continue
-    grep -qF 'pull_request:' "$workflow" || continue
+    grep -qE 'pull_request:|^name: nightly$' "$workflow" || continue
 
     awk '
       BEGIN {

@@ -28,8 +28,8 @@ The other files stay as they were reviewed; their hashes are in [run-summary.md]
   tarball.
 - **First signed version.** No version constant: a tag is signed when its own release workflow
   signs.
-- **Rehearsal.** It has its own workflow, `release-signing.yml`, because the release dry run must
-  mirror the build job step by step.
+- **Rehearsal.** It is a step of `static-testing.yml`, because the release dry run must mirror the
+  build job step by step.
 - **Wrong-identity fixture.** There is none: a real one needs a workflow run of another repository.
   Bats stubs the case, and it was checked by hand with the real provenance of `v0.8.0`.
 - **Consumer step.** One composite action instead of a copied script; copying stays possible.

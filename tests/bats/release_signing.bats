@@ -726,7 +726,7 @@ EOF
 }
 
 @test "every pull request rehearses the signing without a secret or an OIDC token" {
-  local workflow="$WORKFLOWS/release-signing.yml"
+  local workflow="$WORKFLOWS/static-testing.yml"
   grep -qF 'run: make test-release-signing' "$workflow"
   run grep -E 'secrets\.|id-token|paths:|environment:' "$workflow"
   [ "$status" -eq 1 ]
