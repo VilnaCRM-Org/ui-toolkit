@@ -13,7 +13,7 @@ copy-lighthouse-reports	bats	tests/bats/makefile_targets.bats	Validated for the 
 copy-storybook-static	bats	tests/bats/makefile_targets.bats	Validated for the missing-container failure, the stale host copy being replaced, and the missing-build failure.
 load-storybook-static	bats	tests/bats/makefile_targets.bats	Validated for the missing-container failure, the missing-index refusal, and the replace-then-copy flow.
 lint	ci	.github/workflows/static-testing.yml	Executed indirectly through the static testing workflow's individual lint targets.
-lint-deps	ci	.github/workflows/dependency-cruiser.yml	Executed directly by the dedicated dependency-cruiser pull-request workflow.
+lint-deps	ci	.github/workflows/static-testing.yml	Executed directly by the static testing workflow.
 lint-ci-paths	bats	tests/bats/ci_referenced_paths.bats	Validated for the passing repository scan, the historic memlab-rename failure, missing sources, and false-positive noise.
 lint-md	ci	.github/workflows/static-testing.yml	Executed directly by the static testing workflow.
 lint-next	ci	.github/workflows/static-testing.yml	Executed directly by the static testing workflow.
@@ -36,11 +36,11 @@ start	ci	.github/workflows/static-testing.yml	Executed directly by multiple pull
 stop	bats	tests/bats/makefile_targets.bats	Validated as the Docker Compose stop command.
 storybook-build	bats	tests/bats/makefile_targets.bats	Validated as the Storybook production build command.
 storybook-start	bats	tests/bats/makefile_targets.bats	Validated as the Storybook dev-server command.
-test-bats	ci	.github/workflows/bats-testing.yml	Executed directly by the dedicated Bats pull-request workflow.
+test-bats	ci	.github/workflows/static-testing.yml	Executed directly by the static testing workflow.
 test-e2e	bats	tests/bats/makefile_targets.bats	Validated as the Storybook-backed E2E flow delegated through the shared helper target.
 test-e2e-local	bats	tests/bats/makefile_targets.bats	Validated as the local Playwright runner entrypoint with a rebuilt image.
 test-memory-leak	bats	tests/bats/makefile_targets.bats	Validated as the inline Memlab shell flow: no bootstrap skip path remains and the real run-memlab-tests.js runner is invoked.
-test-mutation	ci	.github/workflows/mutation-testing.yml	Executed directly by the mutation testing workflow.
+test-mutation	ci	.github/workflows/nightly.yml	Executed by the nightly workflow, sharded.
 test-unit	bats	tests/bats/makefile_targets.bats	Validated for both the running-container and fresh-container branches.
 test-visual	bats	tests/bats/makefile_targets.bats	Validated as the Storybook-backed visual flow delegated through the shared helper target.
 test-visual-update	bats	tests/bats/makefile_targets.bats	Validated as the baseline-refresh visual flow that bind-mounts tests/ and passes --update-snapshots.

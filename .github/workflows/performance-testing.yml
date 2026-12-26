@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
@@ -14,6 +15,7 @@ concurrency:
 jobs:
   build-storybook:
     name: build storybook
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -52,6 +54,7 @@ jobs:
   performance:
     name: lighthouse ${{ matrix.formFactor }} ${{ matrix.shard }}
     needs: build-storybook
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

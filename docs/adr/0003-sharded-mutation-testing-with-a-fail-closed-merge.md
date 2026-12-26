@@ -1,6 +1,7 @@
 # 0003 — Sharded mutation testing with a fail-closed merge
 
-- Status: accepted (backfilled)
+- Status: accepted (backfilled); the run moved to the night in
+  [ADR 0009](0009-run-the-slowest-suites-at-night.md)
 - Date: 2026-09-20
 
 ## Context and problem statement

@@ -1,19 +1,46 @@
-name: Mutation Testing
+name: nightly
 
+# The slow suites that do not run on pull requests (ADR 0009). They run at night on main, and by hand.
 on:
-  pull_request:
-    branches:
-      - main
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  # A scheduled run is skipped when this commit already has a green run. A run by hand always tests.
+  changes:
+    name: anything new on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Look for a green run of this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            green="$(gh api "repos/$GH_REPO/actions/workflows/nightly.yml/runs?branch=main&status=success&head_sha=$GITHUB_SHA&per_page=1" --jq .total_count)"
+            if [ "$green" -gt 0 ]; then run=false; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   shard:
     name: shard ${{ matrix.index }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     # Regression tripwire: this used to take over two hours per shard before the
     # enableFindRelatedTests fix. A silent return to full-suite reloading should
@@ -74,11 +101,9 @@ jobs:
 
   merge:
     name: merge and enforce gate
-    needs: shard
-    # Run even when a shard failed so the gate fails CLOSED. Without this the job
-    # would be SKIPPED on shard failure, and branch protection treats a skipped
-    # required check as passing — silently bypassing the mutation gate.
-    if: ${{ !cancelled() }}
+    needs: [changes, shard]
+    # Run even when a shard failed, so the gate fails CLOSED and names the reason.
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -119,3 +144,49 @@ jobs:
       - name: Stop docker test environment
         if: always()
         run: make down
+
+  memory-leak-testing:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CI: true
+      INSTALL_CHROMIUM: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Run memory leak tests
+        run: make test-memory-leak
+
+  report:
+    name: report to the tracking issue
+    needs: [changes, shard, merge, memory-leak-testing]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/ci/report-nightly.sh

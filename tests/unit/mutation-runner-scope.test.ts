@@ -535,7 +535,7 @@ describe('shard wiring (stryker.shard.config.mjs + CI matrix agree)', () => {
   });
 
   it('keeps MUTATION_SHARD_TOTAL and the index matrix in lock-step', () => {
-    const text = readFileSync(join(REPO_ROOT, '.github/workflows/mutation-testing.yml'), 'utf8');
+    const text = readFileSync(join(REPO_ROOT, '.github/workflows/nightly.yml'), 'utf8');
     const totals = extractShardTotals(text);
     expect(totals.length).toBeGreaterThan(0);
     expect(new Set(totals).size).toBe(1);

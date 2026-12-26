@@ -767,7 +767,8 @@ the two definitions from drifting is `tests/bats/aggregate_gate_targets.bats`, w
 workflow ever runs a gate `make verify` cannot reach. Adding a gate to a workflow therefore also
 means adding it to `VERIFY_GATES`; editing the gate set alone does not reconfigure CI.
 
-Every pull request must pass the gating targets below; run the ones your change touches
+The targets below are the merge bar. Mutation and memory-leak tests run at night on `main`, not on
+pull requests, so run them yourself when it matters; run the others when your change touches them
 locally before pushing. See [agents.md](agents.md) for which test layer a given change needs.
 
 | Target                  | What it gates                                                  |

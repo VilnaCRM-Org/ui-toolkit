@@ -1,0 +1,119 @@
+#!/usr/bin/env bats
+
+# The suites that left the pull request (ADR 0009): they must still run, and a red night must be seen.
+
+load './test_helper.bash'
+
+WORKFLOWS="$PROJECT_ROOT/.github/workflows"
+NIGHTLY="$WORKFLOWS/nightly.yml"
+
+setup() {
+  setup_makefile_test_env
+  export RUN_URL=https://example.test/run/1
+  cat > "$STUB_BIN_DIR/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'gh %s\n' "$*" >> "${COMMAND_LOG:?}"
+case "$1 $2" in
+  'issue list') printf '%s\n' "${FAKE_OPEN_ISSUE:-}" ;;
+  api\ *) printf '%s\n' "${FAKE_GREEN_RUNS:?}" ;;
+esac
+EOF
+  chmod +x "$STUB_BIN_DIR/gh"
+}
+
+# needs <run output> <shard> <merge> <memory>
+needs() {
+  jq -n --arg run "$1" --arg shard "$2" --arg merge "$3" --arg memory "$4" '{
+    changes: {result: "success", outputs: {run: $run}}, shard: {result: $shard},
+    merge: {result: $merge}, "memory-leak-testing": {result: $memory}}'
+}
+
+report() {
+  NEEDS="$1" COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
+    run bash "$PROJECT_ROOT/scripts/ci/report-nightly.sh"
+  [ "$status" -eq 0 ]
+}
+
+job() {
+  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [a-z-]+:$/ { exit } on' "$NIGHTLY"
+}
+
+@test "a red night opens one issue that names the job and links the run" {
+  report "$(needs true failure failure success)"
+  assert_log_contains 'gh issue create --label nightly-failure'
+  assert_log_contains '- shard: failure'
+  assert_log_contains "$RUN_URL"
+  assert_log_not_contains 'memory-leak-testing'
+}
+
+@test "a second red night comments on the open issue" {
+  FAKE_OPEN_ISSUE=7 report "$(needs true success success failure)"
+  assert_log_contains 'gh issue comment 7'
+  assert_log_not_contains 'gh issue create'
+}
+
+@test "a cancelled or skipped job is not a green night" {
+  local result
+  for result in cancelled skipped; do
+    : > "$COMMAND_LOG"
+    FAKE_OPEN_ISSUE=7 report "$(needs true success "$result" success)"
+    assert_log_contains "- merge: $result"
+    assert_log_not_contains 'gh issue close'
+  done
+}
+
+@test "a failed look for changes is reported" {
+  report "$(needs '' skipped skipped skipped | jq '.changes.result = "failure"')"
+  assert_log_contains '- changes: failure'
+}
+
+@test "the next green night closes the issue, and says nothing when none is open" {
+  FAKE_OPEN_ISSUE=7 report "$(needs true success success success)"
+  assert_log_contains 'gh issue close 7'
+  : > "$COMMAND_LOG"
+  report "$(needs true success success success)"
+  assert_log_not_contains 'gh issue close'
+  assert_log_not_contains 'gh issue create'
+}
+
+@test "an unchanged main is neither red nor green" {
+  FAKE_OPEN_ISSUE=7 report "$(needs false skipped skipped skipped)"
+  [ ! -s "$COMMAND_LOG" ]
+}
+
+@test "a scheduled run skips a commit that is already green, a run by hand never does" {
+  job changes | sed '1,/^        run: |$/d; s/^          //' > "$BATS_TEST_TMPDIR/changes.sh"
+  grep -q 'set -euo pipefail' "$BATS_TEST_TMPDIR/changes.sh"
+  local event green expected
+  while read -r event green expected; do
+    : > "$BATS_TEST_TMPDIR/output"
+    GITHUB_EVENT_NAME="$event" FAKE_GREEN_RUNS="$green" GH_REPO=a/b GITHUB_SHA=abc COMMAND_LOG="$COMMAND_LOG" PATH="$STUB_BIN_DIR:$PATH" \
+      GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output" run bash "$BATS_TEST_TMPDIR/changes.sh"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/output")" = "run=$expected" ]
+  done <<< $'schedule 0 true\nschedule 1 false\nworkflow_dispatch 1 true'
+  assert_log_contains 'status=success&head_sha=abc'
+}
+
+@test "the nightly run covers the moved suites and reports every job" {
+  local name
+  grep -qxF "    - cron: '0 0 * * *'" "$NIGHTLY"
+  grep -qxF '  workflow_dispatch:' "$NIGHTLY"
+  job shard | grep -qxF '        run: make test-mutation-shard'
+  job merge | grep -qxF '        run: make merge-mutation-reports'
+  job memory-leak-testing | grep -qxF '        run: make test-memory-leak'
+  job report | grep -qxF '    needs: [changes, shard, merge, memory-leak-testing]'
+  for name in shard memory-leak-testing; do
+    job "$name" | grep -qxF "    if: needs.changes.outputs.run == 'true'"
+  done
+}
+
+@test "only the browser suites wait until a pull request is ready" {
+  local drafts
+  drafts="$(cd "$WORKFLOWS" && grep -lF 'github.event.pull_request.draft' *.yml | tr '\n' ' ')"
+  [ "$drafts" = 'accessibility-testing.yml e2e-testing.yml performance-testing.yml visual-testing.yml ' ]
+  local file
+  for file in $drafts; do
+    grep -qxF '    types: [opened, synchronize, reopened, ready_for_review]' "$WORKFLOWS/$file"
+  done
+}

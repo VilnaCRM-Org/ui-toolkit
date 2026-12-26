@@ -22,7 +22,7 @@ internals, and a type module must not carry runtime code.
 dependency-cruiser with no baseline file. `.dependency-cruiser.js` enforces `no-circular`,
 `no-orphans`, `components-public-api` (a component is reached only through its barrel at runtime),
 `src-not-to-tests`, `no-prod-import-of-stories`, `not-to-dev-dep` and the type-only rules;
-`make lint-deps` runs it locally and the `dependency-cruiser` workflow on every pull request.
+`make lint-deps` runs it locally and the `static testing` workflow on every pull request.
 
 ## Consequences
 

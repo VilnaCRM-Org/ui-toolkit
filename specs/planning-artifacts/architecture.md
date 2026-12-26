@@ -410,8 +410,8 @@ ui-toolkit/
 │       ├── unit-testing.yml
 │       ├── visual-testing.yml
 │       ├── e2e-testing.yml
-│       ├── autorelease.yml
-│       └── autoprerelease.yml
+│       ├── nightly.yml
+│       └── autorelease.yml
 ├── scripts/
 │   └── localizationGenerator.js
 ├── specs/

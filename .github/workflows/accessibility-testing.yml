@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
@@ -13,6 +14,7 @@ concurrency:
 
 jobs:
   test:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -33,6 +35,14 @@ jobs:
 
       - name: Run accessibility tests
         run: make test-a11y PLAYWRIGHT_RUN_FLAGS="--volume $GITHUB_WORKSPACE/playwright-report:/app/playwright-report"
+
+      # The gate itself is fail-closed: scripts/ci/run-storybook-interactions.ts exits non-zero when
+      # the live Storybook index and tests/storybook/interaction-stories.json disagree, when fewer
+      # than the required components carry play functions, or when a registered play test does not
+      # run and pass.
+      - name: Run Storybook interaction tests
+        if: ${{ !cancelled() }}
+        run: make test-storybook
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

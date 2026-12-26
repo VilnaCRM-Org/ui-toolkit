@@ -333,7 +333,7 @@ make lint-deps
 
 No extra setup is required beyond the existing docker-compose `bun` workflow — `make start`
 brings the service up and the target runs inside it. The check is also part of the aggregate
-`make lint` chain and runs on every pull request through the dedicated `dependency-cruiser`
+`make lint` chain and runs on every pull request through the `static testing`
 workflow:
 
 ```bash
@@ -342,14 +342,12 @@ lint: lint-next lint-tsc lint-md format-check lint-dep-ranges lint-test-structur
 
 #### CI enforcement and required status check
 
-The dedicated `.github/workflows/dependency-cruiser.yml` workflow runs `make lint-deps` on
-every pull request targeting `main` — the same command and the same committed
-`.dependency-cruiser.js` policy as the local run, so local and CI always agree.
+The `static` job of `.github/workflows/static-testing.yml` runs `make lint-deps` on every pull
+request targeting `main` — the same command and the same committed `.dependency-cruiser.js` policy
+as the local run, so local and CI always agree.
 
-To block merges on policy violations, a repository maintainer must register it as a required
-status check: **Settings → Branches → Branch protection rules → Require status checks to pass
-before merging**. The check appears in the list after the workflow has run at least once on
-`main`; select the entry whose name matches the workflow job exactly: `dependency-cruiser`.
+To block merges on policy violations, a repository maintainer must register `static` as a required
+status check in the branch rules of `main`.
 
 Once enabled, any pull request that introduces a graph violation fails the check and cannot be
 merged until the violation is fixed. The failure output names the offending file and the violated
@@ -379,13 +377,20 @@ IDE/editor integration and visual/graph reporting (`dot`/`archi` output) are out
 ### CI speed and the mutation-testing gate
 
 GitHub runs the pull-request workflows in parallel, so PR feedback is gated by the slowest single
-job. Four things keep that fast without dropping or weakening any check — every gate still runs on
-every PR.
+job and by the 20 jobs the organisation may run at a time. The things below keep that fast without
+weakening any check.
+
+**The slowest suites run at night.** `nightly.yml` runs mutation testing and the memory-leak suite
+on `main` at 00:00 UTC, and by hand from the Actions tab. A red night opens an issue with the label
+`nightly-failure`, and the next green one closes it. So run `make test-mutation` yourself when you
+change component logic. [ADR 0009](docs/adr/0009-run-the-slowest-suites-at-night.md) says why.
+
+**A draft runs only the fast and the security checks.** Lighthouse, e2e, visual, accessibility and
+Storybook interaction tests start when you mark the pull request as ready.
 
 **Cancel superseded runs.** Every workflow declares a `concurrency` group keyed on the workflow and
-the PR (or ref) with `cancel-in-progress: true`, so pushing a new commit aborts the previous run for
-that PR instead of letting it finish. The release workflows (`autorelease`, `autoprerelease`) use
-`cancel-in-progress: false` so a half-finished release is never cancelled. Bun-only jobs start just
+the PR (or ref), so pushing a new commit aborts the previous run for that PR instead of letting it
+finish. Runs on `main`, such as the release, are never cancelled. Bun-only jobs start just
 the `bun` service with `make start-bun` rather than `make start`, which also builds the Storybook and
 Playwright images they do not need.
 
@@ -417,7 +422,7 @@ keeps the per-mutant check affordable).
 
 **Sharding is bin-packed by file size, not round-robin.** A sharded run costs whatever its slowest
 shard costs, and round-robin left the worst shard carrying 3.2x the best (72 min against 23).
-`mutation-testing.yml` fans `make test-mutation-shard` across a 6-way matrix whose slices are
+`nightly.yml` fans `make test-mutation-shard` across a 16-way matrix whose slices are
 balanced by file weight rather than file count. `scripts/ci/mutation-scope.mjs` is now the single
 source of truth for the mutated file set: `stryker.config.mjs` and `stryker.shard.config.mjs` both
 derive from it, so the two can no longer drift apart and silently drop mutants from the merged
@@ -444,13 +449,10 @@ make test-mutation-shard MUTATION_SHARD_TOTAL=6 MUTATION_SHARD_INDEX=0   # repea
 make merge-mutation-reports MUTATION_SHARD_TOTAL=6
 ```
 
-**Required status checks.** When mutation testing is a required check, the gate is now the
-`merge and enforce gate` job (the old single `mutation-testing` check no longer exists). A maintainer
-must update **Settings → Branches → Branch protection rules** to require that job, plus the parallel
-Lighthouse matrix jobs (`lighthouse desktop` / `lighthouse mobile`), so branch protection points at
-jobs that actually run. The merge job runs `if: ${{ !cancelled() }}` and fails closed if any shard
-did not succeed (a skipped required check would otherwise count as a pass), so requiring just
-`merge and enforce gate` is sufficient — a crashed shard turns the gate red rather than bypassing it.
+**Required status checks.** Do not require a check of `nightly.yml`: it never runs on a pull request,
+so the merge would wait for ever. Do not require a browser suite either: a job that is skipped on a
+draft counts as passed. The merge job runs `if: ${{ !cancelled() }}` and fails closed if any shard
+did not succeed.
 
 ### Commit your update
 
@@ -524,7 +526,7 @@ bun x commitlint --from origin/main --to HEAD --verbose
 bun x commitlint --last
 ```
 
-As with the mutation gate, a maintainer must add the `commitlint` job under
+A maintainer must add the `commitlint` job under
 **Settings → Branches → Branch protection rules** for it to block a merge; until then it reports
 without gating.
 
