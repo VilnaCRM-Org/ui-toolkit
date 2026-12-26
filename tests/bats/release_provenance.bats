@@ -52,42 +52,39 @@ verify() {
   grep -qxE '      - published' "$(WORKFLOW)"
 }
 
-@test "release provenance builds and gates the tarball before attesting and verifying the asset" {
-  local pack licences attest check
+@test "release provenance builds and gates the tarball before it verifies the asset" {
+  local pack licences check
   pack="$(step_line 'Pack the publishable tarball from the release tag')"
   licences="$(step_line 'Fail on a licence, IP or secret finding in the tarball')"
-  attest="$(step_line 'Attest build provenance for the release tarball')"
-  check="$(step_line 'Verify the published release asset matches the attested tarball')"
+  check="$(step_line 'Verify the published release asset matches the re-pack')"
 
-  [ -n "$pack" ] && [ -n "$licences" ] && [ -n "$attest" ] && [ -n "$check" ]
+  [ -n "$pack" ] && [ -n "$licences" ] && [ -n "$check" ]
   [ "$pack" -lt "$licences" ]
-  [ "$licences" -lt "$attest" ]
-  [ "$attest" -lt "$check" ]
+  [ "$licences" -lt "$check" ]
   grep -qF 'run: bash scripts/ci/verify-release-asset.sh "$RELEASE_TAG" dist' "$(WORKFLOW)"
 }
 
 @test "release provenance never modifies the assets of a published release" {
   run grep -E 'gh release (upload|delete-asset|edit)|--clobber' "$(WORKFLOW)"
   [ "$status" -eq 1 ]
-  grep -qF "subject-path: 'dist/*.tgz'" "$(WORKFLOW)"
 }
 
-@test "release provenance grants read-only contents plus attestation permissions" {
+@test "release provenance only reads" {
   grep -qxF '      contents: read' "$(WORKFLOW)"
-  grep -qxF '      id-token: write' "$(WORKFLOW)"
-  grep -qxF '      attestations: write' "$(WORKFLOW)"
-  run grep -xF '      contents: write' "$(WORKFLOW)"
+  run grep -E ': write$|attest-build-provenance' "$(WORKFLOW)"
   [ "$status" -eq 1 ]
 }
 
-@test "the release workflow leaves attestation to release provenance" {
-  run grep -F 'attest-build-provenance' "$(AUTORELEASE)"
-  [ "$status" -eq 1 ]
+@test "the release workflow attests the tarball it signs, before the release exists" {
+  grep -qF 'uses: actions/attest-build-provenance@' "$(AUTORELEASE)"
+  grep -qF "subject-path: 'release/*.tgz'" "$(AUTORELEASE)"
 }
 
-@test "the release is created with the tarball and its checksum in one call" {
+@test "the release is created with all six assets in one call" {
   grep -qF 'tarball="$(bash scripts/ci/write-release-checksum.sh dist)"' "$(AUTORELEASE)"
-  grep -qF 'gh release create "$RELEASE_TAG" "$tarball" "$tarball.sha256" \' "$(AUTORELEASE)"
+  run grep -A 3 -F 'gh release create "$RELEASE_TAG" "$tarball" "$tarball.sha256" \' "$(AUTORELEASE)"
+  assert_output_contains '"$tarball.keyless.sigstore.json" "$tarball.key.sigstore.json" \'
+  assert_output_contains '"$tarball.provenance.sigstore.json" config/cosign.pub \'
   run grep -F 'gh release upload' "$(AUTORELEASE)"
   [ "$status" -eq 1 ]
 }

@@ -19,6 +19,10 @@ KEY_BUNDLE_SUFFIX='.key.sigstore.json'
 PROVENANCE_BUNDLE_SUFFIX='.provenance.sigstore.json'
 PUBLIC_KEY_ASSET='cosign.pub'
 
+# The first bun that always compares a tarball with its hash in bun.lock. bun 1.3 never does, and 1.4.0
+# to 1.4.3 trust the bytes in their cache.
+CONSUMER_MIN_BUN='1.4.4'
+
 signing_error() {
   printf '::error::%s\n' "$1" >&2
   exit 1

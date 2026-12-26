@@ -89,12 +89,84 @@ step_code() {
   [ -n "$(code_line 'git push .*"refs/tags/\$\{RELEASE_TAG\}"')" ]
 }
 
-@test "the push step is skipped when the changelog action produced no release" {
+# The executable lines of ONE job, comments removed.
+job_code() {
+  workflow_code | sed -E 's/^[0-9]+://' | awk -v name="$1:" '
+    /^  [a-z-]+:$/ { inside = ($1 == name) }
+    inside { print }
+  '
+}
+
+@test "sign and publish are skipped when the changelog action produced no release" {
+  local job
+  job_code build | grep -qF 'skipped: ${{ steps.changelog.outputs.skipped }}'
+  for job in sign publish; do
+    job_code "$job" | grep -qxF "    if: \${{ needs.build.outputs.skipped == 'false' }}"
+  done
+}
+
+@test "publish waits for the build and the signatures, and only publish pushes or releases" {
+  local job
+  job_code sign | grep -qxF '    needs: build'
+  job_code publish | grep -qxF '    needs: [build, sign]'
+  for job in build sign; do
+    run grep -E 'git push|gh release|VILNACRM_APP' <<< "$(job_code "$job")"
+    [ "$status" -eq 1 ]
+  done
+}
+
+@test "only sign has an OIDC token and the signing secrets, in the main-only publish environment" {
+  local job
+  job_code sign | grep -qxF '      id-token: write'
+  job_code sign | grep -qxF '    environment: publish'
+  [ "$(job_code sign | grep -c 'secrets\.COSIGN_')" -eq 2 ]
+  for job in build publish; do
+    run grep -E 'id-token|attestations|COSIGN_(PRIVATE_KEY|PASSWORD)' <<< "$(job_code "$job")"
+    [ "$status" -eq 1 ]
+  done
+}
+
+@test "the build job runs the package code, so it has no secret, environment or write permission" {
+  run grep -E 'secrets\.|environment:|: write' <<< "$(job_code build)"
+  [ "$status" -eq 1 ]
+}
+
+@test "no step of the release may fail unnoticed, and no job has more rights than it names" {
+  local job
+  run grep -E 'continue-on-error|\|\| (true|:)|write-all' <<< "$(workflow_code)"
+  [ "$status" -eq 1 ]
+  workflow_code | sed -E 's/^[0-9]+://' | grep -qxF 'permissions: {}'
+  [ "$(workflow_code | sed -E 's/^[0-9]+://' | sed -n '/^on:$/,/paths-ignore/p')" = $'on:\n  push:\n    branches:\n      - main\n    paths-ignore:' ]
+  [ "$(workflow_code | grep -c 'uses: actions/checkout@')" -eq "$(workflow_code | grep -c 'persist-credentials: false')" ]
+  for job in sign publish; do
+    job_code "$job" | grep -qxE ' +(run: )?PATH="\$RUNNER_TEMP/cosign:\$PATH" make verify-release RELEASE_DIR=release'
+  done
+  job_code publish | grep -qxF '          permission-contents: write'
+}
+
+@test "publish verifies the signatures and the release commit before the App token and the push" {
+  local previous=0 line name
+  for name in 'Verify the signatures before anything is pushed' \
+    'Accept the release commit only as a version bump of the triggering commit' \
+    'Generate a token for the release App' 'Push the release commit, then its tag' 'Create Release'; do
+    line="$(code_line "^[0-9]+: +- name: $name\$")"
+    [ -n "$line" ]
+    [ "$previous" -lt "$line" ]
+    previous="$line"
+  done
+  job_code publish | grep -qF 'make verify-release RELEASE_DIR=release'
+  job_code publish | grep -qF 'check-release-commit.sh "$RELEASE_TAG" "$GITHUB_SHA"'
+}
+
+@test "a re-run finishes a release whose commit is already on main" {
   local step
   step="$(step_code 'Push the release commit, then its tag')"
+  grep -qF 'if git merge-base --is-ancestor HEAD FETCH_HEAD; then' <<< "$step"
+  grep -qF 'elif ! git push "$remote" "HEAD:${GITHUB_REF}"' <<< "$step"
+}
 
-  [ -n "$step" ]
-  printf '%s\n' "$step" | grep -qE "^[0-9]+: +if: \\\$\{\{ steps\.changelog\.outputs\.skipped == 'false' \}\}$"
+@test "the release commit stays on the commit that the provenance names" {
+  job_code build | grep -qxF '          skip-git-pull: true'
 }
 
 @test "a GH006 on the branch push names the release App and the issue with the admin steps" {
@@ -174,4 +246,10 @@ step_code() {
 
   run bash "$PROJECT_ROOT/scripts/ci/check-release-version.sh" "$PROJECT_ROOT"
   [ "$status" -eq 0 ]
+}
+
+@test "release job reads the App key from the main-only org-deploy-app environment (#370)" {
+  workflow_code | grep -qE '^[0-9]+:    environment: org-deploy-app$'
+  workflow_code | grep -qF 'secrets of the org-deploy-app environment'
+  ! workflow_code | grep -qF 'They are organisation secrets'
 }

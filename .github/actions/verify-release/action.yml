@@ -1,8 +1,8 @@
 name: Verify the pinned ui-toolkit release
 description: >-
   Fails when the @vilnacrm/ui-toolkit release that package.json pins is not signed by the ui-toolkit
-  release workflow and by the organisation key, or when the committed digests are not those of the
-  signed tarball. Needs no token and no permission.
+  release workflow and by the organisation key, or when bun.lock or the committed digests are not
+  those of the signed tarball. Needs no token and no permission.
 
 inputs:
   public-key:
@@ -14,6 +14,14 @@ inputs:
   checksums:
     description: The committed digests of the build files.
     default: config/ui-toolkit-checksums.json
+  lockfile:
+    description: The bun.lock whose hash every install enforces.
+    default: bun.lock
+
+outputs:
+  archive:
+    description: The path of the verified tarball, for a job that needs the file itself.
+    value: ${{ steps.verify.outputs.archive }}
 
 runs:
   using: composite
@@ -23,13 +31,17 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/../../../scripts/ci/install-cosign.sh" "$RUNNER_TEMP/ui-toolkit-verify"
 
     - name: Verify the release
+      id: verify
       shell: bash
       env:
         MANIFEST: ${{ inputs.manifest }}
         PUBLIC_KEY: ${{ inputs.public-key }}
         CHECKSUMS: ${{ inputs.checksums }}
+        LOCKFILE: ${{ inputs.lockfile }}
       run: |
         set -euo pipefail
+        archive_dir="$(mktemp -d "$RUNNER_TEMP/ui-toolkit-release.XXXXXX")"
         PATH="$RUNNER_TEMP/ui-toolkit-verify:$PATH" \
           bash "$GITHUB_ACTION_PATH/../../../scripts/ci/verify-consumer-release.sh" \
-          "$MANIFEST" "$PUBLIC_KEY" "$CHECKSUMS"
+          "$MANIFEST" "$PUBLIC_KEY" "$CHECKSUMS" "$LOCKFILE" "$archive_dir"
+        echo "archive=$(ls "$archive_dir"/*.tgz)" >> "$GITHUB_OUTPUT"

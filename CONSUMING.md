@@ -162,10 +162,19 @@ release and name the release in the comment. It needs no token and no permission
 
 - `public-key` is a copy of [config/cosign.pub](config/cosign.pub), committed in the consumer after
   a review. Never use the `cosign.pub` of the release: whoever could swap the tarball could swap it.
-- `manifest` (`package.json`) must pin one stable release URL of this repository.
+- `manifest` (`package.json`) must pin one stable release URL of this repository, and `bun@1.4.4` or
+  newer as `packageManager`: older versions ignore the hash in `bun.lock` always, or for cached
+  files. The installs must really use that version. The package may not be in `patchedDependencies`.
+- `lockfile` (`bun.lock`) must hold the sha512 of the signed tarball. `bun install` compares the
+  download with it before it unpacks anything. So every `bun install --frozen-lockfile`, in every job
+  and image build, installs exactly the verified archive or fails.
 - `checksums` (`config/ui-toolkit-checksums.json`) must list exactly `package.json` and the build
   files of the signed tarball. The consumer's `make lint-ui-toolkit` compares the installed files
-  with the same list, so the two checks together prove that the installed files are the signed ones.
+  with the same list, which also finds a change made after the install.
+- The output `archive` is the path of the verified tarball, for a job that needs the file itself.
+
+Make the job a required check. Other jobs of the same pull request do not wait for it: they may
+install a release that it rejects, but that pull request cannot be merged.
 
 The step fails closed. The message says what is wrong:
 
@@ -177,12 +186,16 @@ The step fails closed. The message says what is wrong:
 | `version mismatch`                                | An old signed tarball under a new version |
 | `the tarball is not the one that was signed`      | The bytes changed after the signing       |
 | `Sigstore is not reachable`                       | No verdict: run it again, do not skip it  |
+| `does not lock … to the signed … tarball`         | Run `bun install` after the version bump  |
+| `must pin packageManager to bun@…`                | Upgrade bun first                         |
+| `patches @vilnacrm/ui-toolkit`                    | Remove the patch, or fix it here          |
 | `does not list the files of the signed … tarball` | Run `make update-ui-toolkit`              |
 
 The key signature verifies offline. The other two need the Sigstore trust root
 (`tuf-repo-cdn.sigstore.dev`), or a local copy of it in `COSIGN_TRUSTED_ROOT`. To verify without the
-action, copy `scripts/ci/verify-release-signatures.sh` and `scripts/ci/release-signing-policy.sh`
-into the consumer: copy, review, commit, and never fetch them at install time.
+action, copy `verify-consumer-release.sh`, `verify-release-signatures.sh`, `release-signing-policy.sh`
+and `install-cosign.sh` from `scripts/ci/` into the consumer: copy, review,
+commit, and never fetch them at install time.
 
 ## Automated bumps
 

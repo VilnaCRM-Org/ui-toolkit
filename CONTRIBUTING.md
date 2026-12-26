@@ -638,6 +638,8 @@ cosign pin. [CONSUMING.md](CONSUMING.md#verifying-a-signed-release) is the consu
 - `SIGN_DRY_RUN` and `VERIFY_DRY_RUN` skip the keyless parts. The release workflow refuses them.
 - To rotate the key, replace the two secrets and `config/cosign.pub` in one step, then replace the
   copy in `crm` and `website` in the pull request that pins the first release with the new key.
+- When the release workflow stops, use "Re-run failed jobs". "Re-run all jobs" builds another release
+  commit, which `main` rejects once the first one is pushed.
 - A published release is immutable. When its signature is wrong, cut a new version.
 
 ### Shared bump rule
