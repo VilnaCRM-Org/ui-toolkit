@@ -774,7 +774,7 @@ which test layer a given change needs.
 | Target                  | What it gates                                                  |
 | ----------------------- | -------------------------------------------------------------- |
 | `make ci`               | Aggregate fast gate set — lint, build, unit, integration, Bats |
-| `make verify`           | Aggregate full merge bar — `make ci` plus the heavy suites     |
+| `make verify`           | Everything CI runs — `make ci` plus the heavy suites           |
 | `make lint`             | ESLint, TypeScript, markdownlint, Prettier, dependency gates   |
 | `make test-unit`        | Jest unit suite (components, hooks, pure logic) in jsdom       |
 | `make test-integration` | Jest composition suite: composed components, real children     |

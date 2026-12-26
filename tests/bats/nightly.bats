@@ -93,6 +93,7 @@ job() {
     [ "$(cat "$BATS_TEST_TMPDIR/output")" = "run=$expected" ]
   done <<< $'schedule 0 0 true\nschedule 1 0 false\nschedule 1 1 true\nworkflow_dispatch 1 0 true'
   assert_log_contains 'status=success&head_sha=abc'
+  assert_log_contains 'gh issue list --label nightly-failure --state open'
 }
 
 @test "the nightly run covers the moved suites and reports every job" {
