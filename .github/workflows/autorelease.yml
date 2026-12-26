@@ -77,7 +77,7 @@ jobs:
 
       - name: Hand the release over to the sign and publish jobs
         if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -112,7 +112,7 @@ jobs:
         run: bash scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign"
 
       - name: Download the release
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
@@ -144,7 +144,7 @@ jobs:
           cp release/*.sigstore.json signatures/
 
       - name: Hand the signatures over to the publish job
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signatures
           path: signatures
@@ -188,7 +188,7 @@ jobs:
         run: bash scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign"
 
       - name: Download the release and its signatures
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: release
           merge-multiple: true
@@ -214,7 +214,7 @@ jobs:
 
       - name: Generate a token for the release App
         id: generate_token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.VILNACRM_APP_ID }}
           private-key: ${{ secrets.VILNACRM_APP_PRIVATE_KEY }}
